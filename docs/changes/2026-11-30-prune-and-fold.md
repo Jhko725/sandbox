@@ -203,8 +203,8 @@ the recorded ones.
 
 | Change | Thoughts | Modifications |
 |---|---|---|
-| `src/neighborwatch/transforms/__init__.py` — imports `TransformedODE` from `.transformed`, the module that Joon renamed in `ebf8ae6`. | | |
-| `pyproject.toml` — the `codespell` exception for the old module name removed, with its comment. | | |
-| `docs/changes/2026-11-30-prune-and-fold.md` — *Design* gains the round 2 paragraph, and *Tests* the counts after it. | | |
-| `docs/glossary.md` — *neighborhood discrepancy* for the discrepancy; *second-order variational equations* and *exact neighbor solve* in place of the propagator; both markers removed on Joon's choice of 2026-11-30. | | |
-| `docs/roadmap.md` — the item on ablations names the two ways to evolve a neighborhood as the glossary does. | | |
+| `src/neighborwatch/transforms/__init__.py` — imports `TransformedODE` from `.transformed`, the module that Joon renamed in `ebf8ae6`. | Confirmed | None |
+| `pyproject.toml` — the `codespell` exception for the old module name removed, with its comment. | Confirmed | None |
+| `docs/changes/2026-11-30-prune-and-fold.md` — *Design* gains the round 2 paragraph, and *Tests* the counts after it. | Confirmed | None |
+| `docs/glossary.md` — *neighborhood discrepancy* for the discrepancy; *second-order variational equations* and *exact neighbor solve* in place of the propagator; both markers removed on Joon's choice of 2026-11-30. | Confirmed | None |
+| `docs/roadmap.md` — the item on ablations names the two ways to evolve a neighborhood as the glossary does. | Confirmed | None |
