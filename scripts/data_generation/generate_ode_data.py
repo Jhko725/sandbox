@@ -9,7 +9,7 @@ import xarray as xr
 from hydra.core.hydra_config import HydraConfig
 from jaxtyping import Array, Float
 from neighborwatch.analysis import lyapunov_gr, period_from_average_power_spectrum
-from neighborwatch.continuous import solve_ode
+from neighborwatch.continuous import solve_ode, SolverConfig
 from omegaconf import DictConfig
 
 
@@ -50,7 +50,10 @@ def main(cfg: DictConfig) -> None:
         _ts: Float[Array, " T"], _u0: Float[Array, "B D"]
     ) -> Float[Array, "B T D"]:
         return solve_ode(
-            ode, _ts, _u0, rtol=cfg.system.rtol, atol=cfg.system.atol, max_steps=None
+            ode,
+            _ts,
+            _u0,
+            SolverConfig(rtol=cfg.system.rtol, atol=cfg.system.atol, max_steps=None),
         )
 
     def get_on_attractor_points(

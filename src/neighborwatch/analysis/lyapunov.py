@@ -3,12 +3,12 @@ import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
 
-from ..continuous import AbstractODE, TangentODE
+from ..continuous import AbstractVectorField, ode_term, TangentODE
 from ..linalg import gram_schmidt
 
 
 def lyapunov_naive(
-    ode: AbstractODE,
+    ode: AbstractVectorField,
     u0: Float[Array, " dim"],
     t: Float[Array, " time_perturb"],
     solver=dfx.Tsit5(),
@@ -25,7 +25,7 @@ def lyapunov_naive(
     u0_tangent = (u0, jnp.identity(ode.dim))
 
     u, u_tangent = dfx.diffeqsolve(
-        dfx.ODETerm(ode_tangent.rhs),
+        ode_term(ode_tangent.vector_field),
         solver,
         t[0],
         t[-1],
@@ -46,7 +46,7 @@ def lyapunov_naive(
 
 
 def lyapunov_gr(
-    ode: AbstractODE,
+    ode: AbstractVectorField,
     u0: Float[Array, " dim"],
     t: Float[Array, " time_perturb"],
     solver=dfx.Tsit5(),
@@ -66,7 +66,7 @@ def lyapunov_gr(
     def _inner(carry, t1):
         t0, u0_tangent_, log_norm_sum0 = carry
         u1, u1_tangent = dfx.diffeqsolve(
-            dfx.ODETerm(ode_tangent.rhs),
+            ode_term(ode_tangent.vector_field),
             solver,
             t0,
             t1,
@@ -103,7 +103,7 @@ def perturb(
 
 
 def lyapunov_nonlinear(
-    ode: AbstractODE,
+    ode: AbstractVectorField,
     u0: Float[Array, " dim"],
     t: Float[Array, " time_perturb"],
     solver=dfx.Tsit5(),
@@ -129,7 +129,7 @@ def lyapunov_nonlinear(
     @jax.vmap
     def diffeqsolve_batch(u0):
         u = dfx.diffeqsolve(
-            dfx.ODETerm(ode.rhs),
+            ode_term(ode.vector_field),
             solver,
             t[0],
             t[-1],

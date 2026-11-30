@@ -7,16 +7,17 @@ import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
 
-from neighborwatch.continuous.ode_base import (
-    _infer_stepsize_controller,
-    AbstractODE,
+from neighborwatch.continuous.vector_field import (
+    AbstractVectorField,
+    ode_term,
+    SolverConfig,
 )
 
 from ..custom_types import FloatScalar, PRNGKeyArrayLike
 from .abstract import AbstractDynamicsModel
 
 
-class NeuralODE(AbstractDynamicsModel, AbstractODE):
+class NeuralODE(AbstractDynamicsModel, AbstractVectorField):
     net: eqx.nn.MLP
 
     dim: int = eqx.field(static=True)
@@ -52,10 +53,7 @@ class NeuralODE(AbstractDynamicsModel, AbstractODE):
         self.atol = atol
         self.rtol = rtol
 
-    def rhs(
-        self, t: FloatScalar, u: Float[Array, " dim"], args=None
-    ) -> Float[Array, " dim"]:
-        del t, args
+    def vector_field(self, u: Float[Array, " dim"]) -> Float[Array, " dim"]:
         return self.net(u)
 
     def _diffeqsolve(
@@ -65,11 +63,11 @@ class NeuralODE(AbstractDynamicsModel, AbstractODE):
         saveat: dfx.SaveAt,
         **diffeqsolve_kwargs,
     ):
-        stepsize_controller = _infer_stepsize_controller(
-            self.dt0, self.rtol, self.atol, ts
-        )
+        stepsize_controller = SolverConfig(
+            solver=self.solver, dt0=self.dt0, rtol=self.rtol, atol=self.atol
+        ).stepsize_controller(ts)
         return dfx.diffeqsolve(
-            dfx.ODETerm(self.rhs),
+            ode_term(self.vector_field),
             self.solver,
             ts[0],
             ts[-1],

@@ -7,7 +7,7 @@ import jax.numpy as jnp
 from jaxtyping import Array, Float, PyTree
 
 from neighborwatch.analysis.jacobian import jacobian
-from neighborwatch.continuous import AbstractODE
+from neighborwatch.continuous import AbstractVectorField
 from neighborwatch.metrics.measure_distances import maximum_mean_discrepancy
 
 from .custom_types import FloatScalar
@@ -59,11 +59,11 @@ class JacobianMatchingMSE(AbstractDynamicsLoss):
 
     def __init__(
         self,
-        ode_true: AbstractODE,
+        ode_true: AbstractVectorField,
         jacobian_weight: float = 1.0,
         batch_size: int | None = None,
     ):
-        self.jacobian_fn = lambda t, u: jacobian(ode_true, t, u)
+        self.jacobian_fn = lambda t, u: jacobian(ode_true, u)
         self.jacobian_weight = jacobian_weight
         self.batch_size = batch_size
 
@@ -83,7 +83,7 @@ class JacobianMatchingMSE(AbstractDynamicsLoss):
 
         @eqx.filter_vmap
         def _jac_loss(t_data_: Float[Array, " time"], u_data_):
-            jac_pred = jacobian(model, t_data_[0], u_data_[0])
+            jac_pred = jacobian(model, u_data_[0])
             jac_true = self.jacobian_fn(t_data_[0], u_data_[0])
             return jnp.mean((jac_pred - jac_true) ** 2)
 

@@ -7,29 +7,16 @@ import jax.numpy as jnp
 import scipy.spatial as scspatial
 from jaxtyping import Array, Float
 
-from neighborwatch.continuous import AbstractODE
+from neighborwatch.continuous import AbstractVectorField, ode_term
 
 
-@eqx.filter_jit
 def jacobian(
-    ode: AbstractODE,
-    t: Float[Array, ""],
-    u: Float[Array, " dim"],
+    field: AbstractVectorField, u: Float[Array, " dim"]
 ) -> Float[Array, "dim dim"]:
     """
-    Compute the Jacobian of the right hand side of the ODE at (t, u).
+    Compute the Jacobian of the vector field at u, by forward-mode differentiation.
     """
-    if hasattr(ode, "jacobian"):
-        jacobian_fn = ode.jacobian
-    else:
-
-        def _rhs(u_: Float[Array, " dim"], t_: Float[Array, ""]):
-            return ode.rhs(t_, u_, None)
-
-        def jacobian_fn(t_, u_):
-            return eqx.filter_jacrev(_rhs)(u_, t_)
-
-    return jacobian_fn(t, u)
+    return jax.jacfwd(field.vector_field)(u)
 
 
 def one_step_jacobian(
@@ -47,7 +34,7 @@ def one_step_jacobian(
         u0: Float[Array, " dim"], t0: Float[Array, ""]
     ) -> Float[Array, " dim"]:
         sol = dfx.diffeqsolve(
-            dfx.ODETerm(ode.rhs),
+            ode_term(ode.vector_field),
             solver,
             t0,
             t0 + dt,

@@ -1,69 +1,46 @@
-from typing import ClassVar
+"""The Chen99 system and the hyperchaotic HyperChen05 system."""
 
 import equinox as eqx
 import jax.numpy as jnp
 from jaxtyping import Array, Float
 
-from .ode_base import AbstractODE
+from .vector_field import AbstractVectorField
 
 
-class Chen99(AbstractODE):
+class Chen99(AbstractVectorField):
+    """The three-dimensional Chen system, at the parameters `a`, `b`, `c`."""
+
     a: float = 35
     b: float = 3
     c: float = 28
-    dim: ClassVar[int] = 3
+    dim: int = eqx.field(default=3, static=True)
 
     @eqx.filter_jit
-    def rhs(
-        self, t: Float[Array, ""], u: Float[Array, " {self.dim}"], args=None
-    ) -> Float[Array, " {self.dim}"]:
-        del t, args
+    def vector_field(self, u: Float[Array, " dim"]) -> Float[Array, " dim"]:
+        """The time derivative at the state `u`."""
         x, y, z = u
         dx = self.a * (y - x)
         dy = (self.c - self.a) * x - x * z + self.c * y
         dz = x * y - self.b * z
         return jnp.stack([dx, dy, dz], axis=0)
 
-    def jacobian(self, t: Float[Array, ""], u: Float[Array, " self.dim"], args=None):
-        del t, args
-        x, y, z = u
-        return jnp.asarray(
-            [
-                [-self.a, self.a, 0],
-                [self.c - self.a - z, self.c, -x],
-                [y, x, -self.b],
-            ]
-        )
 
+class HyperChen05(AbstractVectorField):
+    """A four-dimensional hyperchaotic Chen system, at the parameters `a` to `r`."""
 
-class HyperChen05(AbstractODE):
     a: float = 35
     b: float = 3
     c: float = 12
     d: float = 7
     r: float = 0.58
-    dim: ClassVar[int] = 4
+    dim: int = eqx.field(default=4, static=True)
 
     @eqx.filter_jit
-    def rhs(
-        self, t: Float[Array, ""], u: Float[Array, " {self.dim}"], args=None
-    ) -> Float[Array, " {self.dim}"]:
-        del t, args
+    def vector_field(self, u: Float[Array, " dim"]) -> Float[Array, " dim"]:
+        """The time derivative at the state `u`."""
         x, y, z, w = u
         dx = self.a * (y - x) + w
         dy = (self.d - z) * x + self.c * y
         dz = x * y - self.b * z
         dw = y * z + self.r * w
         return jnp.stack([dx, dy, dz, dw], axis=0)
-
-    def jacobian(self, t: Float[Array, ""], u: Float[Array, " self.dim"], args=None):
-        del t, args
-        x, y, z, _ = u
-        return jnp.asarray(
-            [
-                [-self.a, self.a, 0, 1],
-                [self.d - z, self.c, -x, 0],
-                [y, x, -self.b, 0],
-                [0, z, y, self.r],
-            ]
-        )

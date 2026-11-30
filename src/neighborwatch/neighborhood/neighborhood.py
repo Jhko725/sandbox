@@ -13,9 +13,7 @@ import scipy.spatial as scspatial
 from einops import rearrange
 from jaxtyping import Array, Bool, Float, Int, PRNGKeyArray, PyTree
 
-from neighborwatch.continuous.ode_base import (
-    _infer_stepsize_controller,
-)
+from neighborwatch.continuous.vector_field import ode_term, SolverConfig
 from neighborwatch.metrics.measure_distances import maximum_mean_discrepancy
 
 from ..custom_types import FloatScalar, IntScalarLike
@@ -238,14 +236,14 @@ class NeuralNeighborhoodFlow(eqx.Module):
     def rtol(self) -> float | None:
         return self.ode.rtol
 
-    def rhs(
-        self, t, u: tuple[Float[Array, " dim"], Float[Array, " neighbors dim"]], args
+    def vector_field(
+        self, u: tuple[Float[Array, " dim"], Float[Array, " neighbors dim"]]
     ):
         y, Dy = u
         z = y + Dy
 
         def rhs_y(y_):
-            return self.ode.rhs(t, y_, args)
+            return self.ode.vector_field(y_)
 
         """TODO: Abstract this part by writing a function that returns the truncated
         Taylor expansion of a given function"""
@@ -277,11 +275,11 @@ class NeuralNeighborhoodFlow(eqx.Module):
         args=None,
         **kwargs,
     ) -> tuple[Float[Array, " time dim"], Float[Array, " time neighbors dim"]]:
-        stepsize_controller = _infer_stepsize_controller(
-            self.dt0, self.rtol, self.atol, ts
-        )
+        stepsize_controller = SolverConfig(
+            solver=self.solver, dt0=self.dt0, rtol=self.rtol, atol=self.atol
+        ).stepsize_controller(ts)
         sol = dfx.diffeqsolve(
-            dfx.ODETerm(self.rhs),
+            ode_term(self.vector_field),
             self.solver,
             ts[0],
             ts[-1],

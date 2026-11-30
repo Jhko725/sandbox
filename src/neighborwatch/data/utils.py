@@ -4,13 +4,13 @@ import jax.numpy as jnp
 from jaxtyping import ArrayLike, Float
 from ott.utils import batched_vmap
 
-from neighborwatch.continuous import AbstractODE, solve_ode
+from neighborwatch.continuous import AbstractVectorField, solve_ode, SolverConfig
 
 from .dataset import TimeSeriesDataset
 
 
 def generate_ode_dataset(
-    ode: AbstractODE,
+    ode: AbstractVectorField,
     t_burnin: float,
     t_span: tuple[float, float],
     dt: float,
@@ -19,11 +19,11 @@ def generate_ode_dataset(
     *,
     seed: int = 0,
     batch_size: int | None = None,
-    **solve_ode_kwargs,
+    solver_config: SolverConfig,
 ) -> TimeSeriesDataset:
     """
-    Generates TimeSeriesDataset from a given AbstractODE by numerically integrating from
-    initial conditions.
+    Generates TimeSeriesDataset from a given AbstractVectorField by numerically
+    integrating from initial conditions.
 
     For chaotic systems, t_burnin can be used to first allow the trajectories to reach
     the attractor before actually generating the dataset trajectories.
@@ -41,14 +41,14 @@ def generate_ode_dataset(
     if batch_size is None:
         solve_ode_batch = eqx.filter_jit(
             eqx.filter_vmap(
-                lambda ts, u0_: solve_ode(ode, ts, u0_, **solve_ode_kwargs),
+                lambda ts, u0_: solve_ode(ode, ts, u0_, solver_config),
                 in_axes=(None, 0),
             )
         )
     else:
         solve_ode_batch = eqx.filter_jit(
             batched_vmap(
-                lambda ts, u0_: solve_ode(ode, ts, u0_, **solve_ode_kwargs),
+                lambda ts, u0_: solve_ode(ode, ts, u0_, solver_config),
                 in_axes=(None, 0),
                 batch_size=batch_size,
             )

@@ -5,7 +5,7 @@ import jax.numpy as jnp
 from ott.utils import batched_vmap
 
 from neighborwatch.analysis import lyapunov_gr
-from neighborwatch.continuous import solve_ode
+from neighborwatch.continuous import solve_ode, SolverConfig
 from neighborwatch.io import load_model
 from neighborwatch.metrics import (
     cosine_similarity as cosine_similarity,
@@ -51,6 +51,8 @@ def calculate_lyapunov(model, t, u0, batch_size: int):
 @eqx.filter_jit
 def solve_batch(model, t, u0_batch):
     def _solve(u0_):
-        return solve_ode(model, t, u0_, rtol=1e-4, atol=1e-6, max_steps=None)
+        return solve_ode(
+            model, t, u0_, SolverConfig(rtol=1e-4, atol=1e-6, max_steps=None)
+        )
 
     return batched_vmap(_solve, batch_size=5000)(u0_batch)
