@@ -102,6 +102,17 @@ the copies differ from their sources. The copies differ at these places as well:
 - Unit 3, item 13: `tests/test_docs.py` is not created. The reference's file at `b80a341` holds only the glossary-dimension test, which the plan excludes, so the copy would be empty. The headings test that the plan's evidence expects is rule 8 of `scripts/checks/check_docs.py` there and here. In its place, a required heading was removed from a scratch copy of `docs/document-conventions.md`, and `check_docs.py` failed on it.
 - Unit 3, item 9: `docs/findings.md` carries F10. The plan's table routes F10 to the paper record only, while its section 8 speaks of the evidence of F5 to F10 in the ledger; the ledger follows section 8, and the paper record carries F10 as well.
 
+**Round 2: venues are not citation keys.** `check_references.py` read a conference
+followed by a year, such as ICLR 2027, as a citation key, so the documents of round 1
+wrote "the ICLR submission". Joon chose on 2026-11-30 to narrow the check rather than
+keep that wording, because this repository's documents name submissions by venue
+often. A key whose surname is in `VENUES` (`ICLR`, `ICML`, `NeurIPS`) is now skipped,
+and the three documents name the submission plainly again. The alternative, a
+`references:ignore` marker on each such line, would have put a marker in rendered
+prose. The copy now differs from UniversalForceReconstruction at this rule, and the
+same change is owed there so that the two repositories keep one check. Reverting it is
+one `git revert`.
+
 ## Bugs fixed
 
 None. The repairs of `cd09405` and of unit 2, item 9, change no behavior.
@@ -129,7 +140,6 @@ commit after it passes.
 
 - The tag `iclr2027-submission` exists at `3b12b0d` in the orchestrator's clone but not on the remote yet; Joon pushes it.
 - `packages/dynamics_discovery/pyproject.toml` declares `requires-python = ">=3.12"`, but `data/dataset.py` and `neighborhood/neighborhood.py` use `copy.replace`, which is Python 3.13. The single `pyproject.toml` of unit 7 settles the floor.
-- `check_references.py` reads a venue and a year in plain text, such as the name of the conference followed by 2027, as a citation key. The documents therefore write "the ICLR submission". The check is copied unchanged; whether to narrow its key pattern is open.
 - Rows F1 to F4 of `docs/findings.md` name documents of the branch `docs-conventions` (`experiments/lorenz96-dimension.md`, `metrics.md`, `paper-map.md`) that do not exist here. They are carried with their wording, as the plan asks.
 - The hook of `.claude/settings.json` was run by hand on a tool-call payload. Whether the harness fires it is confirmed by the next session that starts in this repository.
 
@@ -192,3 +202,14 @@ commit after it passes.
 | `docs/references.bib` — unit 3: the one work that the documents cite. | Confirmed. Let's also move existing citations in docstrings here. | Deferred to Claude. |
 | `docs/references.md` — unit 3: generated from `references.bib`. | Confirmed | None |
 | `docs/changes/2026-11-30-conventions.md` — unit 3: this document, as a draft; unit 4: completed, status `landed`. | Confirmed | None |
+
+### Round 2: from `858d704`
+
+| Change | Thoughts | Modifications |
+|---|---|---|
+| `scripts/checks/check_references.py` — a key whose surname is a venue in `VENUES` (`ICLR`, `ICML`, `NeurIPS`) is skipped. | | |
+| `docs/document-conventions.md` — § References says that a conference with a year is not a key. | | |
+| `docs/coding-standards.md` — the row of `check-references` names the venue exception. | | |
+| `docs/roadmap.md` — "the ICLR 2027 submission" written plainly. | | |
+| `docs/papers/watch-your-neighbors.md` — "the ICLR 2027 submission" and "reviewer maHS, ICLR 2027" written plainly. | | |
+| `docs/changes/2026-11-30-conventions.md` — *Design* gains the round 2 decision, and *Open issues* loses the item it settles. | | |

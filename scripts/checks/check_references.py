@@ -30,6 +30,10 @@ inline code is not checked. A mention of an ADR, design document or code file th
 a link, rather than a name in code font, makes a renamed file or a mistyped name fail
 here rather than leave a dead pointer.
 
+A venue followed by a year, such as ``ICLR 2027``, has the shape of a key and is not
+one: a key whose surname is in `VENUES` is skipped, so that a document can name a
+submission by its venue.
+
 A line carrying ``references:ignore`` is skipped. ``docs/changes/`` and ``docs/plans/``
 are skipped as a whole: landed change documents and committed plans are records of what
 was said.
@@ -72,6 +76,9 @@ SCOPE = (
 )
 SKIPPED_DIRS = ("docs/changes", "docs/plans")
 IGNORE_MARKER = "references:ignore"
+# The conferences that the documents name with a year. A venue has the shape of a
+# surname, so it is listed here, and a new one is added when a document first names it.
+VENUES = frozenset({"ICLR", "ICML", "NeurIPS"})
 TEXT_SUFFIXES = frozenset({".py", ".md"})
 
 # A surname: a capitalized word (accented letters included), after any number of
@@ -133,16 +140,17 @@ def citations(file: Path) -> list[tuple[int, str]]:
 
     The file is scanned as one string so that a key wrapped over a line break still
     matches; the key is reported with its spaces collapsed. A line carrying the ignore
-    marker contributes no key.
+    marker contributes no key, and neither does a venue with a year (`VENUES`).
     """
     text = file.read_text(encoding="utf-8")
     lines = text.splitlines()
     found = []
     for match in KEY.finditer(text):
         number = text.count("\n", 0, match.start()) + 1
-        if IGNORE_MARKER in lines[number - 1]:
+        key = " ".join(match.group("key").split())
+        if IGNORE_MARKER in lines[number - 1] or key.split()[0] in VENUES:
             continue
-        found.append((number, " ".join(match.group("key").split())))
+        found.append((number, key))
     return found
 
 

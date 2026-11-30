@@ -16,7 +16,7 @@ the draft and the code is found by reading section 6, not by an audit.
 
 ## 1. Identity
 
-The draft is the ICLR submission that was withdrawn on 2026-11-13, kept as
+The draft is the ICLR 2027 submission that was withdrawn on 2026-11-13, kept as
 `ICLR2027 submission.pdf` in the Project. The code it reports is the tag
 `iclr2027-submission` at `3b12b0d`, with the lock file `uv.lock` of that commit. The
 next venue is not decided ([`roadmap.md`](../roadmap.md)).
@@ -79,5 +79,5 @@ is revised for the next venue.
 | D2 (F6) | Validation data are loaded without noise. Appendix C says that checkpoint selection used noisy validation data. | `scripts/training/train_baselines.py:26-28` | Joon | the revised draft |
 | D3 (F9) | The efficient loss integrates each neighbor twice, once in the Taylor system and once exactly. Appendix H counts the first only. | `neighborhood.py:465-472` | Joon | the revised draft |
 | D4 (F10) | A batch has `batch_size // num_neighbors` centers with `num_neighbors - 1` neighbors each. The paper writes B = B′(K+1). | `neighborhood.py:108-111` | Joon | the revised draft |
-| D5 (F11) | Appendix B.2 labels the Lorenz63 parameters (ρ, σ, β) = (10, 8/3, 28), which is the order (σ, β, ρ). | reviewer maHS of the ICLR submission | Joon | the revised draft |
-| D6 (F12) | Eq. 15 squares the norm in a root-mean-square error. | reviewer maHS of the ICLR submission | Joon | the revised draft |
+| D5 (F11) | Appendix B.2 labels the Lorenz63 parameters (ρ, σ, β) = (10, 8/3, 28), which is the order (σ, β, ρ). | reviewer maHS, ICLR 2027 | Joon | the revised draft |
+| D6 (F12) | Eq. 15 squares the norm in a root-mean-square error. | reviewer maHS, ICLR 2027 | Joon | the revised draft |

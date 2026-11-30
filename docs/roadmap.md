@@ -16,7 +16,7 @@ the same commit as the work that changes it. Decisions live in `docs/decisions/`
 the change documents under `docs/changes/`.
 
 The submission state is kept by the tag `iclr2027-submission` at `3b12b0d`, the commit
-behind the ICLR submission that was withdrawn on 2026-11-13. The repository is free to
+behind the ICLR 2027 submission that was withdrawn on 2026-11-13. The repository is free to
 change behind it.
 
 ## Branch 1: `conventions` (current)

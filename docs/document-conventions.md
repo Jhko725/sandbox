@@ -241,7 +241,7 @@ A decision that Claude took and Joon has not confirmed is marked **[unconfirmed]
 
 ## References
 
-The repository has one bibliography, `references.bib`, and one in-text form. The key is `Author Year` for one author, `Author & Author Year` for two, `Author et al. Year` for three or more, with a letter suffix on a collision. A locator follows the key after a comma. Every key resolves to an entry in `references.bib`. Documents carry no reference list of their own; their frontmatter `sources` lists keys.
+The repository has one bibliography, `references.bib`, and one in-text form. The key is `Author Year` for one author, `Author & Author Year` for two, `Author et al. Year` for three or more, with a letter suffix on a collision. A locator follows the key after a comma. Every key resolves to an entry in `references.bib`. A conference with a year, such as `ICLR 2027`, names a submission and is not a key: `check_references.py` holds the list of such venues, and a new one is added there when a document first names it. Documents carry no reference list of their own; their frontmatter `sources` lists keys.
 
 The page `references.md` is generated from `references.bib` by `scripts/docs/generate_references.py` (`just references`) and is not edited by hand. The generator derives each in-text key from the entry's `author` and `year` fields, and gives colliding keys their letter suffixes in the order of the entries' titles. `check_references.py` fails when the page differs from the generator's output. Names and titles are written in Unicode in the `.bib` file, since the generator removes braces and decodes no other LaTeX.
 
