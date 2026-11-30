@@ -51,7 +51,7 @@ None yet.
 
 | Branch | Document | Status |
 |---|---|---|
-| `conventions` | [`2026-11-30-conventions.md`](changes/2026-11-30-conventions.md) | in-progress |
+| `conventions` | [`2026-11-30-conventions.md`](changes/2026-11-30-conventions.md) | landed |
 
 ## Plans (`plans/`)
 

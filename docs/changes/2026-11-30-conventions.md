@@ -1,6 +1,6 @@
 ---
 type: change
-status: in-progress
+status: landed
 updated: 2026-11-30
 sources:
   - "../plans/2026-11-30-conventions.md"
@@ -17,8 +17,7 @@ scripts, the test configuration and CI. It then adds the Claude configuration
 (`CLAUDE.md`, the rules, the `implementer` agent and the hooks) and the `docs/` tree
 that the checks expect. No change alters what a loss, a loader or a trainer computes.
 The branch implements units 0 to 4 of the plan
-[`2026-11-30-conventions.md`](../plans/2026-11-30-conventions.md); this document is a
-draft until unit 4.
+[`2026-11-30-conventions.md`](../plans/2026-11-30-conventions.md).
 
 ## Design
 
@@ -97,23 +96,42 @@ the copies differ from their sources. The copies differ at these places as well:
 - `codespell` takes `ignore-words-list = "tranformed"`.
 - `.claude/hooks/block_history_rewrite.py` names the finding of UniversalForceReconstruction that its docstring cites, since this repository's finding 10 is another one.
 
+**Departures from the plan.** Three items of the plan were not carried out as written.
+
+- Unit 0: the tag `iclr2027-submission` is not on the remote. The session's git proxy refused the push of a tag with HTTP 403, while it accepted the branch (*Open issues*).
+- Unit 3, item 13: `tests/test_docs.py` is not created. The reference's file at `b80a341` holds only the glossary-dimension test, which the plan excludes, so the copy would be empty. The headings test that the plan's evidence expects is rule 8 of `scripts/checks/check_docs.py` there and here. In its place, a required heading was removed from a scratch copy of `docs/document-conventions.md`, and `check_docs.py` failed on it.
+- Unit 3, item 9: `docs/findings.md` carries F10. The plan's table routes F10 to the paper record only, while its section 8 speaks of the evidence of F5 to F10 in the ledger; the ledger follows section 8, and the paper record carries F10 as well.
+
 ## Bugs fixed
 
-None yet; the repairs of `cd09405` change no behavior. Unit 4 lists any bug that the
-branch fixes.
+None. The repairs of `cd09405` and of unit 2, item 9, change no behavior.
 
 ## Tests
 
 The root suite is `tests/test_imports.py`, which imports every module of the three
-packages on CPU. On the commit of unit 3, `uv run just test dev` ended in `1 passed`,
-with `JAX_PLATFORMS=cpu`. Unit 4 records the counts of `just test default` on the final
-commit.
+packages on CPU. On the final commit, with `JAX_PLATFORMS=cpu`, `uv run just test default` ended in
+`1 passed`, and `uv run just check` exited 0 with all 15 hooks passing, `ty` clean on
+the clean scope, and no `ty: ignore` there. No test marked `slow` exists. The test
+`packages/dynamical_systems/tests/test_metrics_statistical.py` is outside `testpaths`
+until unit 7 moves it, and it was not run on this branch.
+
+Each check script was run on one planted violation and failed on it: a `-ise` spelling,
+text after a docstring header, an inline math span that Markdown changes, an undeclared
+import, a frozen dataclass that holds a `jax.Array` (in a scratch copy with a `src/`
+clean path), a review row outside a round, a document type outside the vocabulary, and
+a broken relative link. `.claude/hooks/block_history_rewrite.py`, given
+`git commit --amend` on the pushed `02e1bb9`, exited 2 and refused it.
+
+The commit `02e1bb9` of unit 2 fails `check-docs` and `check-references` (S3); every
+commit after it passes.
 
 ## Open issues
 
 - The tag `iclr2027-submission` exists at `3b12b0d` in the orchestrator's clone but not on the remote yet; Joon pushes it.
 - `packages/dynamics_discovery/pyproject.toml` declares `requires-python = ">=3.12"`, but `data/dataset.py` and `neighborhood/neighborhood.py` use `copy.replace`, which is Python 3.13. The single `pyproject.toml` of unit 7 settles the floor.
-- `.gitignore` ends in the line `figures/# Tool caches` since `02e1bb9`, so `figures/` is no longer ignored; the line lost its line break when the tool caches were appended.
+- `check_references.py` reads a venue and a year in plain text, such as the name of the conference followed by 2027, as a citation key. The documents therefore write "the ICLR submission". The check is copied unchanged; whether to narrow its key pattern is open.
+- Rows F1 to F4 of `docs/findings.md` name documents of the branch `docs-conventions` (`experiments/lorenz96-dimension.md`, `metrics.md`, `paper-map.md`) that do not exist here. They are carried with their wording, as the plan asks.
+- The hook of `.claude/settings.json` was run by hand on a tool-call payload. Whether the harness fires it is confirmed by the next session that starts in this repository.
 
 ## Review notes
 
@@ -152,7 +170,7 @@ commit.
 | `justfile` — unit 2: the recipes, copied from UniversalForceReconstruction. | | |
 | `prek.toml` — unit 2: the hooks, copied without the archive hook. | | |
 | `.github/workflows/ci.yml` — unit 2: CI runs `just check` and `just test ci` on CPU. | | |
-| `.gitignore` — unit 2: `.hypothesis/` and `.ruff_cache/` ignored. | | |
+| `.gitignore` — unit 2: `.hypothesis/` and `.ruff_cache/` ignored; unit 4: the line break that unit 2 lost after `figures/` restored. | | |
 | `scripts/checks/` — unit 2: nine check scripts and the Markdown parser, copied and adapted. | | |
 | `scripts/docs/generate_references.py` — unit 2: the generator of `docs/references.md`, copied. | | |
 | `tests/` — unit 2: `conftest.py`, `helpers.py` with an empty `TOL` table, and `test_imports.py`. | | |
@@ -164,13 +182,13 @@ commit.
 | `.claude/agents/implementer.md` — unit 3: the agent, with no archive in its boundary and the method core guarded by the brief. | | |
 | `docs/document-conventions.md` — unit 3: the conventions of UniversalForceReconstruction with the adaptations of A3. | | |
 | `docs/coding-standards.md` — unit 3: the tiers, the scope, rules R1 to R9 and the checks. | | |
-| `docs/index.md` — unit 3: every document with its status. | | |
+| `docs/index.md` — unit 3: every document with its status; unit 4: the change document is `landed`. | | |
 | `docs/architecture.md` — unit 3: the module map with the method core marked. | | |
-| `docs/roadmap.md` — unit 3: the two branches with their units, the later work, and the Done ledger. | | |
+| `docs/roadmap.md` — unit 3: the two branches with their units, the later work, and the Done ledger; unit 4: units 1 to 3 appended to it. | | |
 | `docs/findings.md` — unit 3: rows F1 to F10. | | |
 | `docs/papers/watch-your-neighbors.md` — unit 3: the paper record, with the figures and the open differences. | | |
 | `docs/glossary.md` — unit 3: the ten terms of the Neighborhood method. | | |
 | `docs/verification.md` — unit 3: the table, with no claim yet. | | |
 | `docs/references.bib` — unit 3: the one work that the documents cite. | | |
 | `docs/references.md` — unit 3: generated from `references.bib`. | | |
-| `docs/changes/2026-11-30-conventions.md` — unit 3: this document, as a draft. | | |
+| `docs/changes/2026-11-30-conventions.md` — unit 3: this document, as a draft; unit 4: completed, status `landed`. | | |

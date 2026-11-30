@@ -62,7 +62,8 @@ is the default method, because it uses as many points per step as Vanilla and Dy
 
 ## Done
 
-No item is done yet. Unit 4 appends units 1 to 3 of `conventions`.
-
 | When | Branch | What | Record |
 |---|---|---|---|
+| 2026-11-30 | `conventions` | Unit 1: the empty `lyapunov` package removed, CUDA made an optional extra, two notebooks moved to `notebooks/prototyping/` | [`changes/2026-11-30-conventions.md`](changes/2026-11-30-conventions.md) |
+| 2026-11-30 | `conventions` | Unit 2: the task runner, the hooks, the check scripts, the test configuration and CI, with the style repairs of the existing code that the hooks required | [`changes/2026-11-30-conventions.md`](changes/2026-11-30-conventions.md) |
+| 2026-11-30 | `conventions` | Unit 3: `CLAUDE.md`, the `implementer` agent, the Claude hooks and rules, and the `docs/` tree | [`changes/2026-11-30-conventions.md`](changes/2026-11-30-conventions.md) |
