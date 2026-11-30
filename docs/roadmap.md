@@ -54,7 +54,7 @@ The order below is the plan's. Until the contracts are designed, `efficient_neig
 is the default method, because it uses as many points per step as Vanilla and DySLIM.
 
 1. The contracts for neighbor selection and caching, for loss terms, and for evaluation: a design round, then a second handoff. [unconfirmed]
-2. Loss and propagator ablations, with strong Vanilla baselines. [unconfirmed]
+2. Ablations of the loss and of how a neighborhood is evolved (the second-order variational equations against the exact neighbor solve), with strong Vanilla baselines. [unconfirmed]
 3. The validity map over dimension and dataset size. [unconfirmed]
 4. The comparison with JacobianODE. [unconfirmed]
 5. Applications of the Jacobian. [unconfirmed]

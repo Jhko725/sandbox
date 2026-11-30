@@ -83,6 +83,15 @@ exception's comment, and the `conventions` change document, said that the notebo
 import the module by that name. That was wrong: no notebook contains the old name, so
 the rename breaks none of them.
 
+**Round 2: two glossary terms.** Joon found "propagator" and "discrepancy" too generic
+in his review, and chose their replacements on 2026-11-30. The row of the discrepancy
+is now *neighborhood discrepancy*, which may change again when the paper is drafted.
+The row of the propagator became two rows, *second-order variational equations* for
+the system of Eq. 7 and *exact neighbor solve* for the evolution without an expansion.
+"Propagator" is in their *Avoid* cells, because the chaos literature uses it for the
+tangent linear propagator, the Jacobian of the flow map, which is a first-order object.
+The roadmap's item on ablations uses the new names.
+
 ## Bugs fixed
 
 None. `conventions` had left `packages/dynamics_discovery/pyproject.toml` at a Python
@@ -197,3 +206,5 @@ the recorded ones.
 | `src/neighborwatch/transforms/__init__.py` — imports `TransformedODE` from `.transformed`, the module that Joon renamed in `ebf8ae6`. | | |
 | `pyproject.toml` — the `codespell` exception for the old module name removed, with its comment. | | |
 | `docs/changes/2026-11-30-prune-and-fold.md` — *Design* gains the round 2 paragraph, and *Tests* the counts after it. | | |
+| `docs/glossary.md` — *neighborhood discrepancy* for the discrepancy; *second-order variational equations* and *exact neighbor solve* in place of the propagator; both markers removed on Joon's choice of 2026-11-30. | | |
+| `docs/roadmap.md` — the item on ablations names the two ways to evolve a neighborhood as the glossary does. | | |
