@@ -61,6 +61,9 @@ clean = [
     "src/neighborwatch/data/dataset.py",
     "src/neighborwatch/data/identity.py",
     "src/neighborwatch/data/utils.py",
+    "src/neighborwatch/neighborhood/noise.py",
+    "src/neighborwatch/neighborhood/selection.py",
+    "src/neighborwatch/neighborhood/table.py",
 ]
 
 [tool.ruff]
@@ -90,7 +93,7 @@ convention = "google"  # the section parser; only the selected D rules run
 [tool.ruff.lint.per-file-ignores]
 # The D and C901 rules apply to the clean scope only (R6): everything outside it is
 # exempt. This pattern copies the `clean` list above, which ruff cannot read.
-"!{tests/**,scripts/checks/**,scripts/docs/**,src/neighborwatch/continuous/**,src/neighborwatch/models/**,src/neighborwatch/data/dataset.py,src/neighborwatch/data/identity.py,src/neighborwatch/data/utils.py}" = ["D", "C901"]
+"!{tests/**,scripts/checks/**,scripts/docs/**,src/neighborwatch/continuous/**,src/neighborwatch/models/**,src/neighborwatch/data/dataset.py,src/neighborwatch/data/identity.py,src/neighborwatch/data/utils.py,src/neighborwatch/neighborhood/noise.py,src/neighborwatch/neighborhood/selection.py,src/neighborwatch/neighborhood/table.py}" = ["D", "C901"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "dataclasses.replace".msg = "use copy.replace (Python 3.13, this project's floor)"
