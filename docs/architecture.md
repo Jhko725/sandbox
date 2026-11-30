@@ -27,7 +27,8 @@ each part is given on the right: (S) `dynamical_systems`, the ground-truth side;
 `dynamics_discovery`, the learned side; (P) `matplotlib_utils`.
 
 The directories that hold modules are `continuous/`, `analysis/`, `metrics/`,
-`transforms/`, `data/`, `models/`, `neighborhood/`, `training/`, `utils/`, `plotting/`,
+`transforms/`, `data/`, `models/`, `neighborhood/`, `losses/`, `training/`, `utils/`,
+`plotting/`,
 `plotting/plots/` and `plotting/styles/`.
 
 ```text
@@ -46,6 +47,8 @@ src/neighborwatch/
 ├── neighborhood/     ★ (D) AdjacencyMatrix, NeighborhoodSegmentLoader,
 │                     NeuralNeighborhoodFlow, NeighborhoodMSELoss,
 │                     EfficientNeighborhoodMSELoss; radius_selection
+├── losses/           ★ (D) Loss, Prediction and rollout; the terms, the neighborhood
+│                     discrepancies and the three neighbor propagations
 ├── loss_functions.py ★ (D) MSELoss, JacobianMatchingMSE, DySLIMLoss
 ├── training/         (D) BaseTrainer · VanillaTrainer
 ├── utils/            (D) array · tree

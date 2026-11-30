@@ -9,11 +9,10 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 import scipy.linalg
-from helpers import SOLVER, TOL
+from helpers import linear_ode, SOLVER, TOL
 from hypothesis import given
 from hypothesis.extra.numpy import arrays
 from jaxtyping import Array, Float
-from neighborwatch.continuous import SolverConfig
 from neighborwatch.models import build_neural_ode, NeuralODE
 
 
@@ -42,15 +41,6 @@ def target_times() -> st.SearchStrategy[np.ndarray]:
     return arrays(np.float64, (4,), elements=st.floats(0.01, 1.0), unique=True).map(
         np.sort
     )
-
-
-def linear_ode(weight: Float[Array, "dim dim"], solver: SolverConfig) -> NeuralODE:
-    """A neural ODE whose network is one linear layer `u -> weight @ u`."""
-    dim = weight.shape[0]
-    layer = eqx.nn.Linear(dim, dim, use_bias=False, key=jax.random.key(0))
-    layer = eqx.tree_at(lambda layer_: layer_.weight, layer, weight)
-    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
-    return cast(NeuralODE, NeuralODE(network=layer, solver=solver, dim=dim))
 
 
 class _Square(eqx.Module):

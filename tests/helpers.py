@@ -1,7 +1,14 @@
 # From UniversalForceReconstruction tests/helpers.py at b80a341.
-"""Shared test helpers: the named tolerances ``TOL`` and solver settings ``SOLVER``."""
+"""Shared test helpers: the named tolerances ``TOL``, solver settings ``SOLVER`` and
+the linear neural ODE that several test files build."""
 
+from typing import cast
+
+import equinox as eqx
+import jax
+from jaxtyping import Array, Float
 from neighborwatch.continuous import SolverConfig
+from neighborwatch.models import NeuralODE
 
 
 # Tolerances (float64 throughout). Every tolerance in the suite is an entry here, used
@@ -26,6 +33,16 @@ TOL: dict[str, float] = {
     # In standard deviations of a sample statistic: the bound of a test that compares
     # a sample variance with its expectation, two-sided, false alarm about 6e-7.
     "sampling_sigmas": 5.0,
+    # Absolute and relative, in the units of a loss: a weighted sum of term values
+    # against the same sum taken in another program, equal up to float64 rounding.
+    "weighted_sum": 1e-12,
+    # Relative, in the units of a loss (state squared): a trajectory term from an
+    # adaptive solve at SOLVER["tight"] over about 26 time units against its closed
+    # form.
+    "trajectory_term": 1e-8,
+    # Absolute, in the units of the state: two adaptive solves at SOLVER["tight"] of
+    # the same neighborhood by different systems of equations.
+    "propagation": 1e-8,
 }
 
 # Solver settings of the tests, each with what it is for.
@@ -41,3 +58,12 @@ SOLVER: dict[str, SolverConfig] = {
     # As "bounded", but a failed solve returns non-finite states instead of raising.
     "bounded_no_throw": SolverConfig(rtol=1e-8, atol=1e-8, max_steps=4096, throw=False),
 }
+
+
+def linear_ode(weight: Float[Array, "dim dim"], solver: SolverConfig) -> NeuralODE:
+    """A neural ODE whose network is one linear layer `u -> weight @ u`."""
+    dim = weight.shape[0]
+    layer = eqx.nn.Linear(dim, dim, use_bias=False, key=jax.random.key(0))
+    layer = eqx.tree_at(lambda layer_: layer_.weight, layer, weight)
+    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
+    return cast(NeuralODE, NeuralODE(network=layer, solver=solver, dim=dim))
