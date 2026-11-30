@@ -1,7 +1,7 @@
 ---
 type: architecture
 status: current
-updated: 2026-11-30
+updated: 2026-12-01
 sources:
   - "docs/architecture.md of the branch docs-conventions at 5b78193"
 ---
@@ -33,7 +33,7 @@ The directories that hold modules are `continuous/`, `analysis/`, `metrics/`,
 ```text
 src/neighborwatch/
 ├── continuous/       (S) AbstractODE · Lorenz63/96 · Rossler76/79 · Chen99 /
-│                     HyperChen05 · FitzhughNagumo · TangentODE
+│                     HyperChen05 · TangentODE
 ├── analysis/         (S) lyapunov · jacobian · characteristic_time
 ├── metrics/          (S) pointwise (MSE, RMSE, cosine, valid prediction time) ·
 │                     statistical (spectral Hellinger) · measure_distances (MMD,
@@ -51,7 +51,7 @@ src/neighborwatch/
 ├── utils/            (D) array · tree
 ├── io.py             (D) load a model from a training checkpoint
 ├── misc.py           (D) load_experiment, calculate_lyapunov, solve_batch
-├── preprocessing.py, custom_types.py   (D)
+├── custom_types.py   (D)
 └── plotting/         (P) axes_setters, custom_types
     ├── plots/        (P) line and band, violin, comparison, scatter
     └── styles/       (P) dash_gridded.mplstyle
@@ -64,7 +64,7 @@ scripts/
 └── docs/generate_references.py            writes docs/references.md
 
 tests/       test_imports.py, test_metrics_statistical.py, conftest.py, helpers.py
-notebooks/   analysis/ · datasets/ · evaluation/ · visualization/ · isochrons/ · prototyping/
+notebooks/   analysis/ · datasets/ · evaluation/ · visualization/ · prototyping/
 ```
 
 A star marks the method core, which is Joon's (rule R1 of

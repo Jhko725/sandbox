@@ -21,7 +21,9 @@ The rules, each over every Markdown file under ``docs``:
    other than ``superseded``, ``amended`` included) carries no ``superseded_by`` and is
    linked under *In force*.
 7. No ``[unconfirmed]`` marker stands in a document whose status is ``agreed``,
-   ``accepted``, ``amended`` or ``merged``.
+   ``accepted``, ``amended`` or ``merged``. The *Thoughts* and *Modifications* cells of
+   a change document's *Review notes* are left out: they are Joon's words, which a
+   merged change document keeps verbatim.
 8. Each form of `REQUIRED_HEADINGS` is quoted by exactly one fenced ``markdown``
    template of ``docs/document-conventions.md``, and each template quotes exactly one
    form. A template line is a heading, then optionally two or more spaces and a
@@ -150,6 +152,9 @@ SETTLED = ("agreed", "accepted", "amended", "merged")
 UNCONFIRMED = "[unconfirmed]"
 # Inline code, in which the marker is mentioned and not used.
 CODE_SPAN = re.compile(r"`[^`\n]*`")
+REVIEW_NOTES = "## Review notes"
+# The end of a table cell: a pipe that no backslash escapes.
+CELL_BREAK = re.compile(r"(?<!\\)\|")
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
 TEMPLATE_GAP = re.compile(r" {2,}")
 """What separates a template line's heading from its description."""
@@ -506,13 +511,22 @@ def unconfirmed_problems(docs: list[Document]) -> Iterator[str]:
     """Rule 7: an ``[unconfirmed]`` marker inside a settled document.
 
     The marker in code font is a mention of it, as in a sentence about removing
-    markers, and does not count.
+    markers, and does not count. In a change document, a table row under *Review notes*
+    is read in its *Change* cell only: the *Thoughts* and *Modifications* cells are
+    Joon's words, which a merged change document keeps verbatim, and a marker in them
+    records what he said and not a decision of Claude's.
     """
     for doc in docs:
         if doc.status not in SETTLED:
             continue
+        in_review_notes = False
         for number, line in enumerate(doc.body.splitlines(), start=doc.offset + 1):
-            if UNCONFIRMED in CODE_SPAN.sub("", line):
+            if line.startswith("## "):
+                in_review_notes = doc.type == "change" and line.strip() == REVIEW_NOTES
+            text = CODE_SPAN.sub("", line)
+            if in_review_notes and text.startswith("|"):
+                text = CELL_BREAK.split(text[1:], maxsplit=1)[0]
+            if UNCONFIRMED in text:
                 yield (
                     f"docs/{doc.relative}:{number}: `{UNCONFIRMED}` in a document with"
                     f" status `{doc.status}`"

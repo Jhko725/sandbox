@@ -1,10 +1,12 @@
 ---
 type: roadmap
 status: current
-updated: 2026-11-30
+updated: 2026-12-01
 sources:
   - "plans/2026-11-30-conventions.md"
   - "docs/roadmap.md of the branch docs-conventions at 5b78193"
+  - "plans/2026-12-01-contracts.md"
+  - "Project document claude/roadmap-and-glossary-contracts-2026-11-30.md, third revision"
 ---
 
 # Roadmap
@@ -34,10 +36,10 @@ and its change document is
 | 3 | Add `CLAUDE.md`, the `implementer` agent, the Claude hooks and rules, and the `docs/` tree |
 | 4 | Write the documents of the branch, then stop for Joon's review |
 
-## Branch 2: `prune-and-fold` (current)
+## Branch 2: `prune-and-fold` (merged on 2026-11-30)
 
-Created from `master` after Joon has merged `conventions`, and planned in the same
-document. It deletes the code that the paper no longer needs and folds the three
+Created from `master` after Joon had merged `conventions`, and planned in the same
+document. It deleted the code that the paper no longer needs and folded the three
 packages into one package, `neighborwatch`, without changing what the remaining code
 computes.
 
@@ -48,17 +50,138 @@ computes.
 | 7 | Fold the three packages into `neighborwatch` |
 | 8 | Write the documents of the branch, then stop for Joon's review |
 
-## Later work
+## Branch 3: `contracts` (current)
 
-The order below is the plan's. Until the contracts are designed, `efficient_neighborhood`
-is the default method, because it uses as many points per step as Vanilla and DySLIM.
+The branch gives every method one model interface, one dataset identity, one neighbor
+table and one way to compose a loss. It is planned in
+[`plans/2026-12-01-contracts.md`](plans/2026-12-01-contracts.md). It rearranges the
+method core (rule R1) without changing what the submitted method computes, except where
+the plan names a decision of Joon's. The existing training script keeps running
+throughout.
 
-1. The contracts for neighbor selection and caching, for loss terms, and for evaluation: a design round, then a second handoff. [unconfirmed]
-2. Ablations of the loss and of how a neighborhood is evolved (the second-order variational equations against the exact neighbor solve), with strong Vanilla baselines. [unconfirmed]
-3. The validity map over dimension and dataset size. [unconfirmed]
-4. The comparison with JacobianODE. [unconfirmed]
-5. Applications of the Jacobian. [unconfirmed]
-6. The venue decision between ICML and *Chaos*. [unconfirmed]
+| Unit | Item |
+|---|---|
+| 0 | Commit the plan, this roadmap and the glossary changes; delete the agreed files |
+| 1 | One vector-field base class for true systems and models, and one route to a Jacobian |
+| 2 | The model contract: prediction from a context, the Jacobian and the vector field as three rungs |
+| 3 | Dataset identity: a clean dataset with a hash, and a view with a noise seed and recorded coordinates |
+| 4 | Neighbor selection: the noise estimate, the radius rules, one search, a fixed-shape neighbor table |
+| 5 | The cache of the neighbor table, the batch record and one loader |
+| 6 | The loss as named weighted terms: prediction, neighbor propagation, discrepancies |
+| 7 | The remaining terms, the check against the old classes, and their deletion |
+| 8 | Write the documents of the branch, then stop for Joon's review |
+
+## Branch 4: `runner`
+
+The branch ports the trainer, the run object and the experiment layer of
+`deep_isochron` (its ADR-0009 and ADR-0011), and replaces the analysis scripts by one
+evaluation script. Its handoff is written after `contracts` has merged.
+
+| Step | Item | Settles |
+|---|---|---|
+| 1 | Port `Trainer`, `TrainerState`, the loggers and the checkpointer | a pure training step, whole-state checkpoints, loss weights passed in from a schedule |
+| 2 | Validation on fixed windows, and checkpoint selection on the trajectory loss | one comparable validation number for every method |
+| 3 | Port `Run` and `Experiment.from_config` | a run directory with its resolved configuration and record; one run seed; explicit resume |
+| 4 | Configuration | Hydra groups for data, model, method, training and launcher; one rollout length for all compared methods |
+| 5 | `scripts/evaluate.py` and the metric contract | five metrics computed in the training coordinates, stored with their detail as netCDF |
+| 6 | `scripts/collect.py` | one table over runs and seeds |
+| 7 | Exit check | Vanilla, DySLIM and the Neighborhood method on Lorenz63 at 10% noise and three seeds, read against the submission's claims, the Jacobian error first; the annulus against the nearest-neighbor table |
+
+## Branch 5: `baselines`
+
+The branch ports JacobianODE (Eisen et al., NeurIPS 2025) into the subpackage
+`baselines/`, so that it runs on our data, in our coordinates and under our evaluation.
+The port uses free-running prediction and has no teacher forcing. Claude writes it from
+a design document, and Joon reviews it. WP-NODE is not ported: the contracts admit it
+unchanged, it has no public code to validate a port against, and it reports no Jacobian
+metric.
+
+| Step | Item | Settles |
+|---|---|---|
+| 1 | Run the forcing test in the authors' code at `d03bada`: JacobianODE and their Neural ODE, each with the published teacher forcing and with free-running prediction, on Lorenz and on Lorenz96 with 12 dimensions at 10% noise, five seeds per arm, with the learning-rate schedule the same in every arm | whether free-running JacobianODE still has a lower Jacobian error than the free-running Neural ODE |
+| 2 | Write the design document of the port | the derivation, the conventions and the oracles |
+| 3 | Port the model, the loop closure loss and the prediction from a context | the code |
+| 4 | Check the port against the authors' code on fixed inputs, from fixtures made with a small network | agreement of the Jacobian, the vector field, the prediction and the loop closure loss |
+| 5 | Train the port in one of the authors' settings at five seeds | agreement with the free-running arm of the forcing test within the spread over seeds |
+
+The fixtures are made by a script that runs the authors' code. PyTorch stays out of the
+`dev` group: an optional dependency group pins the authors' package if it resolves, and
+otherwise the script runs in their environment.
+
+## Experiments
+
+Each stage needs the stage before it, and stage 1 needs branch 4. Three gates decide
+what follows.
+
+### Stage 1: foundations
+
+| Item | Needs |
+|---|---|
+| Hold a design round on the pointwise Jacobian metrics, using the checkpoints of the exit check | branch 4 |
+| Check the neighbor distances on the stored 18-dimensional Lorenz96 data, and whether `find_r_max` at the submission's settings raises on it [unconfirmed] | branch 3 |
+| Add one benchmark whose vector field is not a polynomial | the runner |
+| Measure how the kernel values and the gradient of the MMD discrepancy change with dimension | the loss terms |
+| Train Vanilla and the Neighborhood method on spline-smoothed data | the runner |
+
+### Stage 2: the loss
+
+| Item | Needs |
+|---|---|
+| Compare kinds of neighborhood discrepancy, each at its best number of neighbors per center: the MMD discrepancy as submitted, the MMD discrepancy on displacements scaled by the outer radius, and the paired displacement discrepancy with squared error, with a Huber penalty and after group averaging | stage 1 |
+| Compare three ways to evolve a neighborhood: the variational equations at first order, at second order, and the exact neighbor solve | stage 1 |
+| Design round on the high-dimensional method: patch neighbors and their loss through the variational equations, the covariance term with a noise correction, and neighbors in a latent space [unconfirmed] | stage 1 |
+
+**Gate A.** Joon picks the neighborhood discrepancy and the way to evolve a
+neighborhood. Every later model is trained with them.
+
+**Gate B.** Joon reads the two-by-two comparison of Jacobian error (Vanilla and the
+Neighborhood method, on raw and on spline-smoothed data) and decides whether to
+continue as planned or to change the strategy.
+
+### Stage 3: comparisons and scaling
+
+| Item | Needs |
+|---|---|
+| Train every method on one system at two network sizes, ours and JacobianODE's, with the same hidden layers for every method | gates A and B, and branch 5 |
+| Train the final models on every system and noise level, the ported JacobianODE among them | the row above |
+| Train with the neighborhood loss and the DySLIM loss together | the final models |
+| Map where the method works: Lorenz96 at 6, 12, 18 and 40 dimensions, at several dataset sizes, with full-state and with patch neighbors | the final models and the high-dimensional round |
+| Train on one spatially extended system | the map, and only if it shows the method working beyond 18 dimensions |
+| Repeat the comparison with teacher forcing for every method | the forcing test, and only if it shows that forcing decides JacobianODE's result |
+
+### Stage 4: applications
+
+| Item | Needs |
+|---|---|
+| Compute the pointwise Jacobian metrics on the final models | stage 3 |
+| Run an extended Kalman filter that uses the model's Jacobian | stage 3 |
+| Stabilize an unstable periodic orbit by linear feedback from the model's Jacobian | stage 3, and optional |
+
+### Stage 5: theory and writing
+
+| Item | Needs |
+|---|---|
+| Write up the replication of Park et al. with a well-trained Vanilla model | nothing |
+| Derive the bias of the chosen loss and of the trajectory loss for a linear system with Gaussian noise | gate A |
+| Rewrite the paper around derivative supervision without derivative labels | stages 3 and 4 |
+
+**Gate C.** Joon picks the venue. ICML needs the map, the comparison with JacobianODE
+and one application to show a clear advantage. Otherwise the paper goes to *Chaos*. For
+ICML, Joon also decides here whether WP-NODE is ported as a further baseline.
+
+## Open topics
+
+- The trainer now has three copies (`deep_isochron`, `CONTEXT_FLUX_NO`, this
+  repository). A common package is the next step when one of them changes.
+- Noise-level estimators from the correlation integral (Schreiber 1993, Diks 1996), as
+  the fallback for coarsely sampled data.
+- A Jacobian matching term whose targets are estimated from neighbors.
+- How teacher forcing combines with the neighborhood loss and with DySLIM, if stage 3
+  comes to it.
+- The data for step 5 of branch 5: the authors' setting has 26 trajectories in raw
+  coordinates with their noise definition, which we can simulate or import.
+- The notebooks stay as records of the submission and run at the tag
+  `iclr2027-submission`; Joon retires them gradually.
 
 ## Done
 

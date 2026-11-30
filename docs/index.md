@@ -1,7 +1,7 @@
 ---
 type: index
 status: current
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 # Documentation index
@@ -54,13 +54,15 @@ None yet.
 | Branch | Document | Status |
 |---|---|---|
 | `conventions` | [`2026-11-30-conventions.md`](changes/2026-11-30-conventions.md) | merged |
-| `prune-and-fold` | [`2026-11-30-prune-and-fold.md`](changes/2026-11-30-prune-and-fold.md) | landed |
+| `prune-and-fold` | [`2026-11-30-prune-and-fold.md`](changes/2026-11-30-prune-and-fold.md) | merged |
+| `contracts` | [`2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) | in-progress |
 
 ## Plans (`plans/`)
 
 | Branch | Document | Status | What it plans |
 |---|---|---|---|
 | `conventions`, `prune-and-fold` | [`2026-11-30-conventions.md`](plans/2026-11-30-conventions.md) | executed | the conventions of UniversalForceReconstruction, then the deletions and the fold into `neighborwatch` |
+| `contracts` | [`2026-12-01-contracts.md`](plans/2026-12-01-contracts.md) | planned | one model interface, one dataset identity, one neighbor table and one way to compose a loss |
 
 ## Paper records (`papers/`)
 

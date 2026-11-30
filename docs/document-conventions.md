@@ -1,7 +1,7 @@
 ---
 type: reference
 status: current
-updated: 2026-11-30
+updated: 2026-12-01
 sources:
   - "UniversalForceReconstruction docs/document-conventions.md at b80a341"
   - "plans/2026-11-30-conventions.md, assumption A3"
@@ -237,7 +237,7 @@ A `[code]` claim is re-read when the text is edited, not recalled.
 
 ## Unconfirmed decisions
 
-A decision that Claude took and Joon has not confirmed is marked **[unconfirmed]** where it is stated. `just pending` lists every marker with its file and line. `check_docs.py` fails on a marker inside a document whose status is `agreed`, `accepted`, `amended`, or `merged`, so that nothing unconfirmed is recorded as settled. The marker written in code font is a mention of it and does not count.
+A decision that Claude took and Joon has not confirmed is marked **[unconfirmed]** where it is stated. `just pending` lists every marker with its file and line. `check_docs.py` fails on a marker inside a document whose status is `agreed`, `accepted`, `amended`, or `merged`, so that nothing unconfirmed is recorded as settled. The marker written in code font is a mention of it and does not count. In a change document, the check reads a row of *Review notes* in its *Change* cell only: the *Thoughts* and *Modifications* cells are Joon's words, and a marker in them does not count.
 
 ## References
 
