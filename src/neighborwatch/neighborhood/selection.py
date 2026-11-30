@@ -207,7 +207,7 @@ def find_outer_radius(
     the training set whose distance from it lies in `(inner_radius, r]`, the center
     itself excluded and no Theiler window applied. The outer radius is the `r` at which
     the mean of that size over every center equals `outer_fraction` times the number
-    of points, the definition of `find_r_max` in `radius_selection.py`.
+    of points. This is the definition of the outer radius in the submission's code.
 
     The mean size is a step function of `r`. Two histogram passes over every pair of
     points locate the step at which it reaches the target: the first spans
