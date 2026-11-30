@@ -37,7 +37,7 @@ def gram_schmidt(
     [1] Bjorck, A. (1994). Numerics of gram-schmidt orthogonalization. Linear
         Algebra and Its Applications, 197, 297-316.
 
-    [2] P. S. Laplace, Thiorie Analytique des Probabilites. Premier Supple'ment,
+    [2] P. S. Laplace, Thiorie Analytique des Probabilités. Premier Supple'ment,
         Mme. Courtier, Paris, 1816.
 
     [3] E. Schmidt, über die Auflosung linearer Gleichungen mit unendlich vielen

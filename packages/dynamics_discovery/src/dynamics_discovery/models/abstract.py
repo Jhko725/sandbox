@@ -44,7 +44,7 @@ class AbstractDynamicsModel(eqx.Module, strict=True):
         **kwargs: Any,
     ) -> StackedModelState:
         """
-        Given an array of time points ts, generate the coresponding trajectory of the
+        Given an array of time points ts, generate the corresponding trajectory of the
         model dynamics us.
 
         Implicitly, the time points ts are assumed to be monotonically increasing.
@@ -121,7 +121,7 @@ class AbstractLatentDynamicsModel(AbstractDynamicsModel):
         **kwargs: Any,
     ) -> StackedModelState:
         """
-        Given an array of time points ts, generate the coresponding trajectory of the
+        Given an array of time points ts, generate the corresponding trajectory of the
         model dynamics us.
 
         Implicitly, the time points ts are assumed to be monotonically increasing.

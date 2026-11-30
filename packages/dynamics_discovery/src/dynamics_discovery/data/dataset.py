@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import replace
+from copy import replace
 from pathlib import Path
 from typing import Self
 
@@ -69,7 +69,7 @@ class TimeSeriesDataset(eqx.Module):
         return replace(self, u=self.u + noise)
 
     def standardize(self) -> tuple[Self, Standardize]:
-        """Standarization is performed using the statistics of the full dataset."""
+        """Standardization is performed using the statistics of the full dataset."""
         mean = np.mean(self.u, axis=(0, 1))
         std = np.std(self.u, axis=(0, 1))
         transform = Standardize(mean, std)

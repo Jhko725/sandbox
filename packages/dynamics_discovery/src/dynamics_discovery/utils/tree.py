@@ -28,7 +28,7 @@ def tree_float_precision(tree: PyTree) -> jnp.dtype | None:
             return dtype
         case [_, *_]:
             raise ValueError(
-                f"""The given PyTree contains the following 
+                f"""The given PyTree contains the following
                 multiple floating point dtypes: {dtype_set}"""
             )
 

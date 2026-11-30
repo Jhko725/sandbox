@@ -119,7 +119,7 @@ class NeighborhoodSegmentLoader(SegmentLoader):
 
         if loader_cache_path is not None:
             logger.info(
-                """Cache file for loader provided. The arguments r_min_kwargs, 
+                """Cache file for loader provided. The arguments r_min_kwargs,
                 r_max_kwargs will be ignored."""
             )
             loader_cache = np.load(loader_cache_path)
@@ -257,7 +257,7 @@ class NeuralNeighborhoodFlow(eqx.Module):
         def rhs_y(y_):
             return self.ode.rhs(t, y_, args)
 
-        """TODO: Abstract this part by writing a function that returns the truncated 
+        """TODO: Abstract this part by writing a function that returns the truncated
         Taylor expansion of a given function"""
 
         def _first_order(y_, z_):

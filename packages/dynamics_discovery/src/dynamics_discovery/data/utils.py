@@ -34,7 +34,7 @@ def generate_ode_dataset(
             ...
         case _:
             raise ValueError(
-                """Expected either n_data as int and u0 as None, or n_data as None and 
+                """Expected either n_data as int and u0 as None, or n_data as None and
                 u0 as an ArrayLike object"""
             )
     if batch_size is None:

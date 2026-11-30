@@ -102,7 +102,8 @@ def save_model_eqx(
     Save an `equinox.Module` and the associated configuration data
     using `equinox` and `omegaconf`.
 
-    Inspired from https://docs.kidger.site/equinox/examples/serialisation/
+    Inspired from the Equinox serialization example,
+    https://docs.kidger.site/equinox/examples/serialisation/ (codespell:ignore).
     """
     filepath = Path(filepath)
 

@@ -45,8 +45,8 @@ def _infer_stepsize_controller(
                 )
             return dfx.StepTo(ts)
         case _:
-            raise ValueError("""Unexpected combination of arguments: either 
-                             (rtol, atol) = (float, float) or 
+            raise ValueError("""Unexpected combination of arguments: either
+                             (rtol, atol) = (float, float) or
                              dt0 = float and (rtol, atol) = (None, None)""")
 
 

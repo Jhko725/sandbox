@@ -78,8 +78,8 @@ def find_r_max(
     valid_neighbor_counts = neighbors_per_point(dist_mat > sweep_radii[0])
     target_size = target_neighborhood_rel_size * dist_mat.shape[0]
     if np.mean(valid_neighbor_counts) < target_size:
-        raise ValueError("""Insufficient number of neighbors in (r_min, r_max_init). 
-        Either increase r_max_init, decrease r_min, or decrease 
+        raise ValueError("""Insufficient number of neighbors in (r_min, r_max_init).
+        Either increase r_max_init, decrease r_min, or decrease
         target_neighborhood_rel_size and try again.""")
 
     neighborhood_sizes = [0]
