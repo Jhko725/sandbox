@@ -35,8 +35,8 @@ repository's files disagree, the repository's files take precedence.
 - You do not edit `docs/coding-standards.md`, any ADR, `docs/roadmap.md`,
   `docs/architecture.md` or the design documents. You edit no notebook: the notebooks
   are Joon's records, and `.claude/rules/notebooks.md` says what may change in them.
-- You do not edit the method core (`neighborhood/`, `loss_functions.py` and
-  `pushforward.py` of `dynamics_discovery`) unless the brief names the lines to edit.
+- You do not edit the method core (`neighborhood/` and `loss_functions.py` of
+  `src/neighborwatch`) unless the brief names the lines to edit.
   The method core is Joon's (rule R1 of `CLAUDE.md`), and an edit beyond the named
   lines is a stop.
 - A line number in the brief refers to the commit the brief names; confirm it by grep

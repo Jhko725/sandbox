@@ -21,7 +21,8 @@ addition or removal.
 
 The repository holds one package, `neighborwatch`, under `src/`, which the Hydra
 scripts, the tests and the notebooks use. It was folded from three workspace packages
-on the branch `prune-and-fold`, and the subpackage names are theirs. The origin of
+on the branch `prune-and-fold`, and the subpackage names are theirs
+([`decisions/0001-package-layout.md`](decisions/0001-package-layout.md)). The origin of
 each part is given on the right: (S) `dynamical_systems`, the ground-truth side; (D)
 `dynamics_discovery`, the learned side; (P) `matplotlib_utils`.
 

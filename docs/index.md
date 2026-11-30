@@ -37,7 +37,9 @@ None yet.
 
 ### In force
 
-None yet.
+| ADR | Status | Decision |
+|---|---|---|
+| [`0001`](decisions/0001-package-layout.md) | accepted | one package, `neighborwatch`, under `src/`; the subpackage names of the three workspace packages are kept |
 
 ### Superseded
 
@@ -52,13 +54,13 @@ None yet.
 | Branch | Document | Status |
 |---|---|---|
 | `conventions` | [`2026-11-30-conventions.md`](changes/2026-11-30-conventions.md) | merged |
-| `prune-and-fold` | [`2026-11-30-prune-and-fold.md`](changes/2026-11-30-prune-and-fold.md) | in-progress |
+| `prune-and-fold` | [`2026-11-30-prune-and-fold.md`](changes/2026-11-30-prune-and-fold.md) | landed |
 
 ## Plans (`plans/`)
 
 | Branch | Document | Status | What it plans |
 |---|---|---|---|
-| `conventions`, `prune-and-fold` | [`2026-11-30-conventions.md`](plans/2026-11-30-conventions.md) | planned | the conventions of UniversalForceReconstruction, then the deletions and the fold into `neighborwatch` |
+| `conventions`, `prune-and-fold` | [`2026-11-30-conventions.md`](plans/2026-11-30-conventions.md) | executed | the conventions of UniversalForceReconstruction, then the deletions and the fold into `neighborwatch` |
 
 ## Paper records (`papers/`)
 

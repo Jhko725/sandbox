@@ -11,10 +11,10 @@ against, the tolerance, the tier, and its state. A claim with no row is unverifi
 row is added when the claim is made, and it is marked green, with the commit, when the
 test passes.
 
-No numerical claim of the code has a row yet. The root suite holds only
-`tests/test_imports.py`, which pins no number. The one numerical test,
-`packages/dynamical_systems/tests/test_metrics_statistical.py:11`, compares
-`gaussian_filter1d` with SciPy's, but pytest does not collect it from the root. The
+No numerical claim of the code has a row yet. The root suite holds
+`tests/test_imports.py`, which pins no number, and one numerical test,
+`tests/test_metrics_statistical.py:13`, which compares `gaussian_filter1d` with
+SciPy's and predates these conventions. The
 metrics that the paper reports get their rows with the evaluation contract of
 [`roadmap.md`](roadmap.md).
 

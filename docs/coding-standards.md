@@ -41,7 +41,7 @@ The strict checks apply to listed clean paths (rule R6). The list is held once, 
 `clean` under `[tool.neighborwatch]` of `pyproject.toml`, and starts as `tests`,
 `scripts/checks` and `scripts/docs` (assumption A6 of the plan
 [`plans/2026-11-30-conventions.md`](plans/2026-11-30-conventions.md)). No module of the
-packages under `packages/` is in it. The check scripts, `just check`'s `ty` call and the
+package `src/neighborwatch` is in it. The check scripts, `just check`'s `ty` call and the
 jaxtyping import hook of `tests/conftest.py` read the list with `tomllib`; ruff's
 per-file ignores in `pyproject.toml` carry a copy, because ruff cannot read it. A module
 joins the list in the branch that rewrites it and never leaves. There is no `legacy/`

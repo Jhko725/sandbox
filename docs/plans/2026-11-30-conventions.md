@@ -1,6 +1,6 @@
 ---
 type: plan
-status: planned
+status: executed
 updated: 2026-11-30
 sources:
   - "Project document claude/conventions-and-fold-handoff-2026-11-30.md"

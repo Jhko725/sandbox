@@ -49,8 +49,8 @@ implements one commit from a brief reads what its brief names, and nothing else 
 
 **The method core is Joon's (R1).** Claude writes infrastructure: packaging and
 tooling, tests, data generation and loading, evaluation and analysis scripts, figures
-from recorded results, and documents. Joon writes `neighborhood/`, `loss_functions.py`
-and `pushforward.py` of `dynamics_discovery`, and every claim of the paper. Claude
+from recorded results, and documents. Joon writes `neighborhood/` and
+`loss_functions.py` of `src/neighborwatch`, and every claim of the paper. Claude
 reviews the method core, and refactors it only after Joon has a working prototype, in a
 branch that Joon reviews file by file. A commit by Claude that touches the method core
 says so in the change document's *Design*. No hook guards these files: the change
@@ -62,9 +62,8 @@ The other rules (R2 to R9) and the checks that enforce them are in
 
 ## Repository facts
 
-- Python 3.13 for the root project. A `uv` workspace: the root project depends on the
-  packages `dynamical_systems`, `dynamics_discovery` and `matplotlib_utils` under
-  `packages/`. `uv sync` gives a CPU environment with the `dev` group, which is uv's
+- Python 3.13. One package, `neighborwatch`, under `src/`
+  (`docs/decisions/0001-package-layout.md`). `uv sync` gives a CPU environment with the `dev` group, which is uv's
   default; `uv sync --extra cuda` adds CUDA. Set `JAX_PLATFORMS=cpu` in a cloud
   session, which has 2 cores and 7 GB of memory.
 - The stack is JAX, equinox, diffrax, optax, orbax-checkpoint, Hydra with the submitit
