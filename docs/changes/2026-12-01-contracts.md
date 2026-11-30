@@ -41,6 +41,52 @@ Rejected: writing the marker in code font inside Joon's cell, which edits his wo
 1996, and `check_references.py` requires an entry for each. The entries are from the
 Project document `claude/neighbor-selection-reading-list-2026-12-01.md`, section 3.
 
+**The implementer of each unit.** The agent type `implementer` was not registered in
+the orchestrating session, which attached the repository after it started. Each unit
+was briefed to a `general-purpose` subagent on `opus` with
+`.claude/agents/implementer.md` as its first read. The push hook of that file did not
+apply; the briefs forbade pushing, and the orchestrator pushed after its review.
+
+**Unit 1, method core (R1).** The renames of items 1.1 to 1.5 forced these lines, and
+nothing else in the two files changed:
+
+- `neighborhood/neighborhood.py`: the import (`:16`); `NeuralNeighborhoodFlow.rhs`
+  renamed to `vector_field(u)` (`:239`), with its inner call `self.ode.vector_field`
+  (`:246`); the step size controller built from a `SolverConfig` (`:278-280`); the
+  diffrax term from `ode_term` (`:282`). The plan allowed the two `rhs` sites only; the
+  import and the controller call follow from item 1.4, which makes
+  `_infer_stepsize_controller` a method. The inner helper `rhs_y` (`:245`) keeps its
+  name, so the evidence grep of item 1.2 prints that one line. Unit 7 deletes the file.
+- `loss_functions.py`: the import (`:10`), the annotation of `ode_true` (`:62`), and
+  the two `jacobian` calls without `t` (`:66`, `:86`).
+
+**Unit 1, decisions taken in the unit. [unconfirmed]**
+
+- `TangentODE` and `NeuralNeighborhoodFlow` are plain `eqx.Module`s with a
+  `vector_field(u)` on a tuple state, and not subclasses of `AbstractVectorField`,
+  whose state is one `[dim]` array. `TangentODE` is handed to diffrax directly
+  (`analysis/lyapunov.py`) and never to `solve_ode` or `jacobian`.
+- `ode_term(field)` in `continuous/vector_field.py` is the one wrapper from
+  `vector_field(u)` to diffrax's `f(t, u, args)`. It is a small module and not a
+  lambda, so that the field's parameters stay leaves of the term.
+- `SolverConfig.stepsize_controller(ts)` is the name of the former
+  `_infer_stepsize_controller`. The defaults of `SolverConfig` are the old ones of
+  `solve_ode` (`Tsit5`, `rtol = atol = 1e-4`) and of diffrax (`max_steps = 4096`,
+  `throw = True`).
+- `dim` of the five fixed-dimension systems is a static field with a default, and not
+  a `ClassVar`, because ty rejects a `ClassVar` that overrides an `AbstractVar`. It is
+  therefore a constructor argument. ty also reads an equinox constructor as returning
+  `Module`, which a `typing.cast` answers at five sites.
+- `jacobian` lost its `eqx.filter_jit`; the systems keep theirs on `vector_field`. For
+  a `NeuralODE` the route changed from `jax.jacrev` to `jax.jacfwd`, and the result
+  moved by 2.8e-17 on the one model compared.
+- Lorenz96 had no hand-written Jacobian; `tests/oracles.py` gains one, written by
+  index.
+
+**The clean scope during the branch (A3). [unconfirmed]** `continuous` joined in unit
+1. A directory that still holds a file of the old code joins file by file, and as a
+directory in the unit that deletes the old file.
+
 ## Bugs fixed
 
 None so far.
@@ -51,9 +97,18 @@ The baseline at `eda16b7`, run in this session on 2026-12-01:
 `uv run pytest tests -n 2 -m "not slow" --hypothesis-profile=dev` gives `2 passed`, and
 `uv run just check` is clean. The counts of each unit are added as it lands.
 
+**Unit 1** (`e4d20ca`). `uv run just test dev tests/test_vector_field.py` gives
+`13 passed`; the fast tier gives `15 passed` at the `dev` and at the `default` profile.
+The implementer compared old and new code in a worktree at `97c5d72`: `solve_ode` on
+Lorenz63, `lyapunov_gr`, `NeuralODE.solve` and the Jacobian of Rossler79 are
+bit-identical.
+
 ## Open issues
 
-None so far.
+- `analysis/lyapunov.py:199` has a default `key=jax.random.PRNGKey(0)` and
+  `data/utils.py:20` a default `seed: int = 0`, both against R12. Unit 1 did not cover
+  them; `data/utils.py` is in the scope of unit 3, and `analysis/lyapunov.py` is out of
+  the scope of this branch.
 
 ## Review notes
 
