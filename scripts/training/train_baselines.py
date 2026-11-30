@@ -1,7 +1,10 @@
+from pathlib import Path
+
 import hydra
 import jax
 from neighborwatch.data.identity import apply_view, load_view
 from neighborwatch.loss_functions import AbstractDynamicsLoss
+from neighborwatch.neighborhood.cache import load_or_build_table, validation_table
 from neighborwatch.training.vanilla import VanillaTrainer
 from omegaconf import DictConfig, OmegaConf
 
@@ -24,9 +27,25 @@ def main(cfg: DictConfig) -> None:
     )
     dataset_valid = apply_view(cfg.data.dataset.loadpath.validation, view).noisy
 
+    # One key per use, all from the seed of the model's key.
+    key_table, key_validation_table, key_loader = jax.random.split(
+        jax.random.key(cfg.model.key.seed), 3
+    )
     loader_partial = hydra.utils.instantiate(cfg.method.loader_partial)
-    loader_train = loader_partial(dataset_train)
-    loader_valid = loader_partial(dataset_valid)
+    if "selection" in cfg.method:
+        settings = hydra.utils.instantiate(cfg.method.selection)
+        cache_dir = Path(cfg.data.dataset.loadpath.train).parent / "neighbor_tables"
+        table_train = load_or_build_table(
+            dataset_train.u, view, settings, cache_dir, key=key_table
+        )
+        table_valid = validation_table(
+            dataset_valid.u, table_train, settings, key=key_validation_table
+        )
+        loader_train = loader_partial(dataset_train, neighbor_table=table_train)
+        loader_valid = loader_partial(dataset_valid, neighbor_table=table_valid)
+    else:
+        loader_train = loader_partial(dataset_train)
+        loader_valid = loader_partial(dataset_valid)
 
     trainer: VanillaTrainer = hydra.utils.instantiate(cfg.training)
     trainer.savedir = trainer.savedir / cfg.method.subsavedir
@@ -34,7 +53,7 @@ def main(cfg: DictConfig) -> None:
     loss_fn: AbstractDynamicsLoss = hydra.utils.instantiate(cfg.method.loss_fn)
 
     model, _ = trainer.train(
-        model, loss_fn, loader_train, loader_valid, config=config_dict
+        model, loss_fn, loader_train, loader_valid, key=key_loader, config=config_dict
     )
 
 

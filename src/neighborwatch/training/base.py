@@ -4,10 +4,12 @@ from pathlib import Path
 from typing import Any, Literal
 
 import equinox as eqx
+import jax
 import numpy as np
 import optax
 import orbax.checkpoint as ocp
 import wandb
+from jaxtyping import PRNGKeyArray
 from orbax.checkpoint._src.checkpoint_managers.preservation_policy import BestN
 
 from neighborwatch.data.loaders import SegmentLoader
@@ -51,6 +53,7 @@ class BaseTrainer(ABC):
         args: Any = None,
         metric_fns: dict[str, Callable] | None = None,
         *,
+        key: PRNGKeyArray,
         config: dict | None = None,
         **kwargs,
     ):
@@ -59,11 +62,15 @@ class BaseTrainer(ABC):
         )
 
         opt_state = self.optimizer.init(eqx.filter(model, eqx.is_inexact_array))
+        key_train, key_validation = jax.random.split(key)
         if validation_loader is None:
-            loader_state = (train_loader.init(), None)
+            loader_state = (train_loader.init(key_train), None)
             save_metric_name = "loss_train"
         else:
-            loader_state = (train_loader.init(), validation_loader.init())
+            loader_state = (
+                train_loader.init(key_train),
+                validation_loader.init(key_validation),
+            )
             save_metric_name = "loss_validation"
 
         ckpt_manager = ocp.CheckpointManager(
