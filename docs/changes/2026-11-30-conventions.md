@@ -45,12 +45,12 @@ which Joon decided against, and the second is now stated by
 
 **The assumptions of the plan, with their standing.**
 
-- A1. The notebooks are not updated to the new package name; the tag keeps the state in which they ran. [unconfirmed]
-- A2. The rules are renumbered R1 to R9 for this repository, because the reference's R1, R5 and R9 concern units and dimensions. [unconfirmed]
-- A3. Four adaptations of the document conventions: no type `format`; the dataset headings `1. Origin`, `2. System and noise`, `3. Files`, `4. Preprocessing`, `5. Known problems`; no *Dimension* column in the glossary; no **Units** line in a design document. [unconfirmed]
-- A4. The package layout after the fold keeps every subpackage name. [unconfirmed]
-- A5. `save_model`, `save_model_eqx` and `load_model_eqx` of `io.py` are deleted with the agreed list in `prune-and-fold`. [unconfirmed]
-- A6. The clean scope starts as `tests`, `scripts/checks` and `scripts/docs`. [unconfirmed]
+- A1. The notebooks are not updated to the new package name; the tag keeps the state in which they ran.
+- A2. The rules are renumbered R1 to R9 for this repository, because the reference's R1, R5 and R9 concern units and dimensions.
+- A3. Four adaptations of the document conventions: no type `format`; the dataset headings `1. Origin`, `2. System and noise`, `3. Files`, `4. Preprocessing`, `5. Known problems`; no *Dimension* column in the glossary; no **Units** line in a design document.
+- A4. The package layout after the fold keeps every subpackage name.
+- A5. `save_model`, `save_model_eqx` and `load_model_eqx` of `io.py` are deleted with the agreed list in `prune-and-fold`.
+- A6. The clean scope starts as `tests`, `scripts/checks` and `scripts/docs`.
 - A7. The session that changes a dependency regenerates and commits `uv.lock`. The plan states it as a procedure and marks it neither way.
 - A8. Delete by default, with no `legacy/` directory. Decided by Joon.
 - A9. The change document and the diff enforce the method-core boundary; no hook blocks an edit of the method core. Decided by Joon.
@@ -59,9 +59,9 @@ which Joon decided against, and the second is now stated by
 **The assumptions of the orchestrator.** Joon left these three questions to the
 orchestrating session on 2026-11-30.
 
-- S1. The source line of rule R5 has the form `# From UniversalForceReconstruction <path> at b80a341.`, so that it fits in 88 characters. [unconfirmed]
-- S2. `omegaconf` and `lineax`, which the code imports directly, are declared as dependencies; no installed version changed. [unconfirmed]
-- S3. Unit 2 landed with `check-docs` and `check-references` failing, because the committed plan is a document and the plan assumed that none existed; unit 3 makes them pass. [unconfirmed]
+- S1. The source line of rule R5 has the form `# From UniversalForceReconstruction <path> at b80a341.`, so that it fits in 88 characters.
+- S2. `omegaconf` and `lineax`, which the code imports directly, are declared as dependencies; no installed version changed.
+- S3. Unit 2 landed with `check-docs` and `check-references` failing, because the committed plan is a document and the plan assumed that none existed; unit 3 makes them pass.
 
 **Edits of the method core (rule R1).** Joon agreed each of these on 2026-11-30, and
 none changes behavior. Line numbers refer to `3b12b0d` unless stated.
@@ -139,56 +139,56 @@ commit after it passes.
 
 | Change | Thoughts | Modifications |
 |---|---|---|
-| `docs/plans/2026-11-30-conventions.md` — unit 0: the handoff, committed verbatim under a frontmatter block. | | |
-| `packages/lyapunov/` — unit 1: the empty package deleted. | | |
-| `pyproject.toml` — unit 1: `jax` without CUDA, the `cuda` extra, `lyapunov` removed; unit 2: `omegaconf` declared, the clean scope under `[tool.neighborwatch]`, the ruff, pytest, `ty` and `codespell` sections, and the `dev` group. | | |
-| `packages/dynamical_systems/pyproject.toml` — unit 1: `jax` without CUDA. | | |
-| `packages/dynamics_discovery/pyproject.toml` — unit 1: `jax` without CUDA and the `[project.scripts]` table deleted; unit 2: `lineax` and `omegaconf` declared. | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/__init__.py` — unit 1: the placeholder `main` deleted. | | |
-| `packages/matplotlib_utils/src/matplotlib_utils/__init__.py` — unit 1: the placeholder `hello` deleted. | | |
-| `notebooks/prototyping/` — unit 1: `prototype.ipynb` and `neuralode_lyapunov.ipynb` moved from the root, with no changed line. | | |
-| `uv.lock` — units 1 and 2: regenerated. | | |
-| `packages/dynamical_systems/src/dynamical_systems/continuous/ode_base.py` — `cd09405`: trailing whitespace inside message strings removed. | | |
-| `packages/dynamical_systems/src/dynamical_systems/linalg.py` — `cd09405`: the accent of a French title restored. | | |
-| `packages/dynamical_systems/src/dynamical_systems/metrics/statistical.py` — `cd09405`: a spelling corrected. | | |
-| `packages/dynamical_systems/src/dynamical_systems/metrics/__init__.py` — unit 2: the alias that the notebooks import carries `noqa: F401` with its reason. | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/data/dataset.py` — `cd09405`: `copy.replace` in place of `dataclasses.replace`, and a spelling corrected. | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/data/utils.py` — `cd09405`: trailing whitespace inside a message string removed. | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/io.py` — `cd09405`: a spelling corrected, the URL marked for `codespell`; unit 2: a long line wrapped. | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/models/abstract.py` — `cd09405`: a spelling corrected. | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/nn/rnn.py` — `cd09405`: a spelling corrected. | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/utils/tree.py` — `cd09405`: trailing whitespace inside a message string removed. | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/neighborhood/neighborhood.py` — method core. `cd09405`: trailing whitespace inside two message strings removed; unit 2: the duplicate imports and the unused `segment_length` deleted. | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/neighborhood/radius_selection.py` — method core. `cd09405`: trailing whitespace inside a message string removed. | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/loss_functions.py` — method core. Unit 2: the two unused `batch_size` assignments deleted. | | |
-| `packages/matplotlib_utils/src/matplotlib_utils/styles/dash_gridded.mplstyle` — `cd09405`: a final newline. | | |
-| `scripts/configs_analysis/` — `cd09405`: final newlines and trailing whitespace. | | |
-| `scripts/data_generation/configs/` — `cd09405`: final newlines and trailing whitespace. | | |
-| `scripts/training/configs/` — `cd09405`: final newlines and trailing whitespace. | | |
-| `scripts/analysis_sinkhorn.py` — unit 2: the unused `t_long_norm` and the `t_norm` that only it read deleted. | | |
-| `scripts/training/train_baselines.py` — unit 2: a long comment wrapped. | | |
-| `justfile` — unit 2: the recipes, copied from UniversalForceReconstruction. | | |
-| `prek.toml` — unit 2: the hooks, copied without the archive hook. | | |
-| `.github/workflows/ci.yml` — unit 2: CI runs `just check` and `just test ci` on CPU. | | |
-| `.gitignore` — unit 2: `.hypothesis/` and `.ruff_cache/` ignored; unit 4: the line break that unit 2 lost after `figures/` restored. | | |
-| `scripts/checks/` — unit 2: nine check scripts and the Markdown parser, copied and adapted. | | |
-| `scripts/docs/generate_references.py` — unit 2: the generator of `docs/references.md`, copied. | | |
-| `tests/` — unit 2: `conftest.py`, `helpers.py` with an empty `TOL` table, and `test_imports.py`. | | |
-| `CLAUDE.md` — unit 3: the session protocol, rule R1 and the repository facts. | | |
-| `README.md` — unit 3: what the repository is and how to start. | | |
-| `.claude/settings.json` — unit 3: registers the history-rewrite hook for `Bash`. | | |
-| `.claude/hooks/` — unit 3: `block_history_rewrite.py` and `block_push.py`, copied. | | |
-| `.claude/rules/` — unit 3: `working-rules.md` and `python.md` copied; `notebooks.md` written for this repository. | | |
-| `.claude/agents/implementer.md` — unit 3: the agent, with no archive in its boundary and the method core guarded by the brief. | | |
-| `docs/document-conventions.md` — unit 3: the conventions of UniversalForceReconstruction with the adaptations of A3. | | |
-| `docs/coding-standards.md` — unit 3: the tiers, the scope, rules R1 to R9 and the checks. | | |
-| `docs/index.md` — unit 3: every document with its status; unit 4: the change document is `landed`. | | |
-| `docs/architecture.md` — unit 3: the module map with the method core marked. | | |
-| `docs/roadmap.md` — unit 3: the two branches with their units, the later work, and the Done ledger; unit 4: units 1 to 3 appended to it. | | |
-| `docs/findings.md` — unit 3: rows F1 to F10. | | |
-| `docs/papers/watch-your-neighbors.md` — unit 3: the paper record, with the figures and the open differences. | | |
-| `docs/glossary.md` — unit 3: the ten terms of the Neighborhood method. | | |
-| `docs/verification.md` — unit 3: the table, with no claim yet. | | |
-| `docs/references.bib` — unit 3: the one work that the documents cite. | | |
-| `docs/references.md` — unit 3: generated from `references.bib`. | | |
-| `docs/changes/2026-11-30-conventions.md` — unit 3: this document, as a draft; unit 4: completed, status `landed`. | | |
+| `docs/plans/2026-11-30-conventions.md` — unit 0: the handoff, committed verbatim under a frontmatter block. | Confirmed | None |
+| `packages/lyapunov/` — unit 1: the empty package deleted. | Confirmed | None |
+| `pyproject.toml` — unit 1: `jax` without CUDA, the `cuda` extra, `lyapunov` removed; unit 2: `omegaconf` declared, the clean scope under `[tool.neighborwatch]`, the ruff, pytest, `ty` and `codespell` sections, and the `dev` group. | Confirmed | None |
+| `packages/dynamical_systems/pyproject.toml` — unit 1: `jax` without CUDA. | Confirmed | None |
+| `packages/dynamics_discovery/pyproject.toml` — unit 1: `jax` without CUDA and the `[project.scripts]` table deleted; unit 2: `lineax` and `omegaconf` declared. | Confirmed | Ran uv sync --all-extras |
+| `packages/dynamics_discovery/src/dynamics_discovery/__init__.py` — unit 1: the placeholder `main` deleted. | Confirmed | None |
+| `packages/matplotlib_utils/src/matplotlib_utils/__init__.py` — unit 1: the placeholder `hello` deleted. | Confirmed | None |
+| `notebooks/prototyping/` — unit 1: `prototype.ipynb` and `neuralode_lyapunov.ipynb` moved from the root, with no changed line. | Confirmed | None |
+| `uv.lock` — units 1 and 2: regenerated. | Confirmed | None |
+| `packages/dynamical_systems/src/dynamical_systems/continuous/ode_base.py` — `cd09405`: trailing whitespace inside message strings removed. | Confirmed | None |
+| `packages/dynamical_systems/src/dynamical_systems/linalg.py` — `cd09405`: the accent of a French title restored. | Confirmed | None |
+| `packages/dynamical_systems/src/dynamical_systems/metrics/statistical.py` — `cd09405`: a spelling corrected. | Confirmed | None |
+| `packages/dynamical_systems/src/dynamical_systems/metrics/__init__.py` — unit 2: the alias that the notebooks import carries `noqa: F401` with its reason. | Confirmed | None |
+| `packages/dynamics_discovery/src/dynamics_discovery/data/dataset.py` — `cd09405`: `copy.replace` in place of `dataclasses.replace`, and a spelling corrected. | Confirmed | None |
+| `packages/dynamics_discovery/src/dynamics_discovery/data/utils.py` — `cd09405`: trailing whitespace inside a message string removed. | Confirmed | None |
+| `packages/dynamics_discovery/src/dynamics_discovery/io.py` — `cd09405`: a spelling corrected, the URL marked for `codespell`; unit 2: a long line wrapped. | Confirmed | None |
+| `packages/dynamics_discovery/src/dynamics_discovery/models/abstract.py` — `cd09405`: a spelling corrected. | Confirmed | None |
+| `packages/dynamics_discovery/src/dynamics_discovery/nn/rnn.py` — `cd09405`: a spelling corrected. | Confirmed | None |
+| `packages/dynamics_discovery/src/dynamics_discovery/utils/tree.py` — `cd09405`: trailing whitespace inside a message string removed. | Confirmed | None |
+| `packages/dynamics_discovery/src/dynamics_discovery/neighborhood/neighborhood.py` — method core. `cd09405`: trailing whitespace inside two message strings removed; unit 2: the duplicate imports and the unused `segment_length` deleted. | Confirmed | None |
+| `packages/dynamics_discovery/src/dynamics_discovery/neighborhood/radius_selection.py` — method core. `cd09405`: trailing whitespace inside a message string removed. | Confirmed | None |
+| `packages/dynamics_discovery/src/dynamics_discovery/loss_functions.py` — method core. Unit 2: the two unused `batch_size` assignments deleted. | Confirmed | None |
+| `packages/matplotlib_utils/src/matplotlib_utils/styles/dash_gridded.mplstyle` — `cd09405`: a final newline. | Confirmed | None |
+| `scripts/configs_analysis/` — `cd09405`: final newlines and trailing whitespace. | Confirmed | None |
+| `scripts/data_generation/configs/` — `cd09405`: final newlines and trailing whitespace. | Confirmed | None |
+| `scripts/training/configs/` — `cd09405`: final newlines and trailing whitespace. | Confirmed | None |
+| `scripts/analysis_sinkhorn.py` — unit 2: the unused `t_long_norm` and the `t_norm` that only it read deleted. | Confirmed | None |
+| `scripts/training/train_baselines.py` — unit 2: a long comment wrapped. | Confirmed | None |
+| `justfile` — unit 2: the recipes, copied from UniversalForceReconstruction. | Confirmed | None |
+| `prek.toml` — unit 2: the hooks, copied without the archive hook. | Confirmed | None |
+| `.github/workflows/ci.yml` — unit 2: CI runs `just check` and `just test ci` on CPU. | Confirmed | None |
+| `.gitignore` — unit 2: `.hypothesis/` and `.ruff_cache/` ignored; unit 4: the line break that unit 2 lost after `figures/` restored. | Confirmed | None |
+| `scripts/checks/` — unit 2: nine check scripts and the Markdown parser, copied and adapted. | Confirmed | None |
+| `scripts/docs/generate_references.py` — unit 2: the generator of `docs/references.md`, copied. | Confirmed | None |
+| `tests/` — unit 2: `conftest.py`, `helpers.py` with an empty `TOL` table, and `test_imports.py`. | Confirmed | None |
+| `CLAUDE.md` — unit 3: the session protocol, rule R1 and the repository facts. | Confirmed | None |
+| `README.md` — unit 3: what the repository is and how to start. | Confirmed | None |
+| `.claude/settings.json` — unit 3: registers the history-rewrite hook for `Bash`. | Confirmed | None |
+| `.claude/hooks/` — unit 3: `block_history_rewrite.py` and `block_push.py`, copied. | Confirmed | None |
+| `.claude/rules/` — unit 3: `working-rules.md` and `python.md` copied; `notebooks.md` written for this repository. | Confirmed | None |
+| `.claude/agents/implementer.md` — unit 3: the agent, with no archive in its boundary and the method core guarded by the brief. | Confirmed | None |
+| `docs/document-conventions.md` — unit 3: the conventions of UniversalForceReconstruction with the adaptations of A3. | Confirmed | None |
+| `docs/coding-standards.md` — unit 3: the tiers, the scope, rules R1 to R9 and the checks. | Confirmed | None |
+| `docs/index.md` — unit 3: every document with its status; unit 4: the change document is `landed`. | Confirmed | None |
+| `docs/architecture.md` — unit 3: the module map with the method core marked. | Confirmed | None |
+| `docs/roadmap.md` — unit 3: the two branches with their units, the later work, and the Done ledger; unit 4: units 1 to 3 appended to it. | Confirmed | None |
+| `docs/findings.md` — unit 3: rows F1 to F10. | Confirmed | None |
+| `docs/papers/watch-your-neighbors.md` — unit 3: the paper record, with the figures and the open differences. | Confirmed | None |
+| `docs/glossary.md` — unit 3: the ten terms of the Neighborhood method. | Confirmed | None |
+| `docs/verification.md` — unit 3: the table, with no claim yet. | Confirmed | None |
+| `docs/references.bib` — unit 3: the one work that the documents cite. | Confirmed. Let's also move existing citations in docstrings here. | Deferred to Claude. |
+| `docs/references.md` — unit 3: generated from `references.bib`. | Confirmed | None |
+| `docs/changes/2026-11-30-conventions.md` — unit 3: this document, as a draft; unit 4: completed, status `landed`. | Confirmed | None |
