@@ -33,7 +33,8 @@ and repeated after units 6 and 7.
 
 ## Open issues
 
-- The change document of `conventions` keeps the status `landed` on `master`. Its round 2 has no *Thoughts* yet and its *Design* carries three `[unconfirmed]` markers, and a `merged` document may carry none.
+- The round 2 rows of the `conventions` change document have empty *Thoughts*. Joon confirmed its three open choices in the session of 2026-11-30 after the merge, and the document is `merged` on that word; the cells are his to fill.
+- The opening commit `ce1fe7f` of this branch fails `check-changes`: once `conventions` was merged, its change document had to be `merged` to be skipped, and it was still `landed`. The commit after it sets the status.
 
 ## Review notes
 
@@ -42,5 +43,6 @@ and repeated after units 6 and 7.
 | Change | Thoughts | Modifications |
 |---|---|---|
 | `docs/changes/2026-11-30-prune-and-fold.md` — this document, opened as a draft. | | |
-| `docs/index.md` — the change document of `prune-and-fold` listed. | | |
+| `docs/index.md` — the change document of `prune-and-fold` listed, and the one of `conventions` shown as `merged`. | | |
 | `docs/roadmap.md` — `conventions` marked merged, and `prune-and-fold` marked current. | | |
+| `docs/changes/2026-11-30-conventions.md` — status `merged`; the three `[unconfirmed]` markers of its round 2 replaced by Joon's confirmation of 2026-11-30. | | |

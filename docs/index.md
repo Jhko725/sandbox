@@ -51,7 +51,7 @@ None yet.
 
 | Branch | Document | Status |
 |---|---|---|
-| `conventions` | [`2026-11-30-conventions.md`](changes/2026-11-30-conventions.md) | landed |
+| `conventions` | [`2026-11-30-conventions.md`](changes/2026-11-30-conventions.md) | merged |
 | `prune-and-fold` | [`2026-11-30-prune-and-fold.md`](changes/2026-11-30-prune-and-fold.md) | in-progress |
 
 ## Plans (`plans/`)

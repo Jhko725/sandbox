@@ -1,6 +1,6 @@
 ---
 type: change
-status: landed
+status: merged
 updated: 2026-11-30
 sources:
   - "../plans/2026-11-30-conventions.md"
@@ -118,11 +118,11 @@ his review of `docs/references.bib`. Two docstrings outside the method core carr
 their own reference lists: the Gram-Schmidt function of `dynamical_systems/linalg.py`
 and `sinkhorn_divergence` of `dynamical_systems/metrics/measure_distances.py`. Each now
 cites by key, and `docs/references.bib` gains four entries. Three choices were made
-without Joon:
+without Joon, who confirmed each after the merge:
 
-- The entries for Schiff et al. 2024 and Björck 1994 were checked against the publishers' records. The entries for Laplace 1816 and Schmidt 1908 follow the docstring's own list with its transcription errors corrected ("Thiorie", "Courtier", "Pulermo"), and were not checked against the originals. [unconfirmed]
-- The docstring said that classical Gram-Schmidt "came later [2]", where [2] was Laplace again. The sentence now cites Schmidt 1908, the list's third entry, which nothing else cited. [unconfirmed]
-- The links to source code that the docstrings give (TensorFlow Probability, swirl-dynamics, DynaMix, ChaosRNN, dysts, optax, ConFIG) stay as links, since they name code and not a work with an author and a year. The citations in `models/latent_rnn.py` and `training/multiterm.py` are left alone, because unit 6 deletes both files. [unconfirmed]
+- The entries for Schiff et al. 2024 and Björck 1994 were checked against the publishers' records. The entries for Laplace 1816 and Schmidt 1908 follow the docstring's own list with its transcription errors corrected ("Thiorie", "Courtier", "Pulermo"), and were not checked against the originals. Confirmed by Joon on 2026-11-30.
+- The docstring said that classical Gram-Schmidt "came later [2]", where [2] was Laplace again. The sentence now cites Schmidt 1908, the list's third entry, which nothing else cited. Confirmed by Joon on 2026-11-30.
+- The links to source code that the docstrings give (TensorFlow Probability, swirl-dynamics, DynaMix, ChaosRNN, dysts, optax, ConFIG) stay as links, since they name code and not a work with an author and a year. The citations in `models/latent_rnn.py` and `training/multiterm.py` are left alone, because unit 6 deletes both files. Confirmed by Joon on 2026-11-30.
 
 `check_references.py` does not read `packages/`, so nothing checks these keys until
 unit 7 moves the modules under `src/neighborwatch`.
