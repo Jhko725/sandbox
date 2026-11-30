@@ -1,5 +1,0 @@
-defaults:
-  - base
-
-_target_: dynamics_discovery.models.LatentRNN
-dim_latent: 60

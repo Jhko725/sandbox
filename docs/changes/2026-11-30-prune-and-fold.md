@@ -42,7 +42,18 @@ and repeated after units 6 and 7.
 
 | Change | Thoughts | Modifications |
 |---|---|---|
-| `docs/changes/2026-11-30-prune-and-fold.md` — this document, opened as a draft. | | |
+| `docs/changes/2026-11-30-prune-and-fold.md` — this document, opened as a draft; unit 6: the rows of the deletions. | | |
 | `docs/index.md` — the change document of `prune-and-fold` listed, and the one of `conventions` shown as `merged`. | | |
 | `docs/roadmap.md` — `conventions` marked merged, and `prune-and-fold` marked current. | | |
 | `docs/changes/2026-11-30-conventions.md` — status `merged`; the three `[unconfirmed]` markers of its round 2 replaced by Joon's confirmation of 2026-11-30. | | |
+| `packages/dynamics_discovery/src/dynamics_discovery/pushforward.py` — method core. Deleted (unit 6 item 1); its only reader was `PushforwardMatchingMSE`. | | |
+| `packages/dynamics_discovery/src/dynamics_discovery/loss_functions.py` — method core. `tangent_evolution_matrix`, `TangentEvolutionMatchingMSE` and `PushforwardMatchingMSE` deleted with the imports that only they used (item 2); the `multiterm` field, argument and branch of `JacobianMatchingMSE` deleted, so it returns the weighted sum (item 3). | | |
+| `packages/dynamics_discovery/src/dynamics_discovery/neighborhood/neighborhood.py` — method core. The `multiterm` fields, arguments and branches deleted, so both losses return the weighted sum (item 3); the `jet` import and `use_taylor_mode` deleted, and the branch of `NeuralNeighborhoodFlow.rhs` replaced by the body of its `else` (item 6). | | |
+| `packages/dynamics_discovery/src/dynamics_discovery/training/` — `multiterm.py` deleted with its export in `__init__.py` (item 3). | | |
+| `packages/dynamics_discovery/src/dynamics_discovery/models/` — `latent_rnn.py`, `ode_model.py` and `AbstractLatentDynamicsModel` of `abstract.py` deleted, with their exports in `__init__.py` (items 4 and 5). | | |
+| `packages/dynamics_discovery/src/dynamics_discovery/nn/` — deleted (item 4); its only reader was `models/latent_rnn.py`. | | |
+| `packages/dynamics_discovery/src/dynamics_discovery/io.py` — `save_model`, `save_model_eqx` and `load_model_eqx` deleted with the imports that only they used (item 8, assumption A5); the docstring of `load_model` names `training/base.py` as the writer of its checkpoints, in place of the deleted `save_model`. | | |
+| `packages/dynamical_systems/src/dynamical_systems/utils.py` — deleted, since nothing read it (item 8). | | |
+| `scripts/training/configs/training/multiterm.yaml` — deleted with `MultitermTrainer` (item 3). | | |
+| `scripts/training/configs/model/` — `latent_rnn.yaml` and `latent_lstm.yaml` deleted with the recurrent models (item 4), and `neuralode_fixed.yaml` deleted (item 7). | | |
+| `scripts/training/configs/method/` — the `use_taylor_mode` line of `neighborhood.yaml` and `efficient_neighborhood.yaml` deleted (item 6). | | |

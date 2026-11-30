@@ -15,7 +15,6 @@ from dynamical_systems.continuous.ode_base import (
 )
 from dynamical_systems.metrics.measure_distances import maximum_mean_discrepancy
 from einops import rearrange
-from jax.experimental import jet
 from jaxtyping import Array, Bool, Float, Int, PRNGKeyArray, PyTree
 
 from ..custom_types import FloatScalar, IntScalarLike
@@ -207,17 +206,14 @@ class NeighborhoodSegmentLoader(SegmentLoader):
 class NeuralNeighborhoodFlow(eqx.Module):
     ode: NeuralODE
     order: int = eqx.field(static=True)
-    use_taylor_mode: bool = eqx.field(static=True)
 
     def __init__(
         self,
         ode: NeuralODE,
         order: int = 2,
-        use_taylor_mode: bool = False,
     ):
         self.ode = ode
         self.order = order
-        self.use_taylor_mode = use_taylor_mode
 
     def __check_init__(self):
         if self.order <= 0:
@@ -256,21 +252,12 @@ class NeuralNeighborhoodFlow(eqx.Module):
         def _first_order(y_, z_):
             return eqx.filter_jvp(rhs_y, (y_,), (z_ - y_,))
 
-        if self.use_taylor_mode:
-
-            def _second_order(y_, z_):
-                Dy_ = z_ - y_
-                dy, dDys = jet.jet(rhs_y, (y_,), ((Dy_, jnp.zeros_like(Dy_)),))
-                dDy = dDys[0] + 0.5 * dDys[1]
-                return dy, dDy
-        else:
-
-            def _second_order(y_, z_):
-                (dy, dDy_1), (_, dDy_2) = eqx.filter_jvp(
-                    lambda y__: _first_order(y__, z_), (y_,), (z_ - y_,)
-                )
-                dDy = 1.5 * dDy_1 + 0.5 * dDy_2
-                return dy, dDy
+        def _second_order(y_, z_):
+            (dy, dDy_1), (_, dDy_2) = eqx.filter_jvp(
+                lambda y__: _first_order(y__, z_), (y_,), (z_ - y_,)
+            )
+            dDy = 1.5 * dDy_1 + 0.5 * dDy_2
+            return dy, dDy
 
         if self.order == 1:
             dy, dDy = eqx.filter_vmap(
@@ -311,8 +298,6 @@ class NeighborhoodMSELoss(AbstractDynamicsLoss):
     neighbor_traj_length: int = eqx.field(static=True)
     weight: float = eqx.field(static=True, default=1.0)
     taylor_order: int | None = eqx.field(static=True, default=2)
-    use_taylor_mode: bool = eqx.field(static=True, default=False)
-    multiterm: bool = eqx.field(static=True, default=False)
 
     def propagate_neighborhood(
         self,
@@ -337,9 +322,7 @@ class NeighborhoodMSELoss(AbstractDynamicsLoss):
             return u_total[:, 0], u_total[:, 1:]
 
         else:
-            model_nn = NeuralNeighborhoodFlow(
-                model, self.taylor_order, self.use_taylor_mode
-            )
+            model_nn = NeuralNeighborhoodFlow(model, self.taylor_order)
             du0 = u_neigh0 - u0
             u_pred, du_pred = model_nn.solve(
                 t, (u0, du0), args, max_steps=8192, **kwargs
@@ -400,10 +383,7 @@ class NeighborhoodMSELoss(AbstractDynamicsLoss):
 
         loss_neigh = neighborhood_loss(u_nn_pred, u_nn_data)
 
-        if self.multiterm:
-            loss = [loss_traj, self.weight * loss_neigh]
-        else:
-            loss = loss_traj + self.weight * loss_neigh
+        loss = loss_traj + self.weight * loss_neigh
         return loss, {"mse": loss_traj, "loss_neighbors": loss_neigh}
 
 
@@ -411,23 +391,17 @@ class EfficientNeighborhoodMSELoss(NeighborhoodMSELoss):
     neighbor_traj_length: int = eqx.field(static=True)
     weight: float = eqx.field(static=True)
     taylor_order: int | None = eqx.field(static=True)
-    use_taylor_mode: bool = eqx.field(static=True)
-    multiterm: bool = eqx.field(static=True)
 
     def __init__(
         self,
         neighbor_traj_length: int,
         weight: float = 1.0,
         taylor_order: int | None = 2,
-        use_taylor_mode: bool = False,
-        multiterm: bool = False,
     ):
         super().__init__(
             neighbor_traj_length=neighbor_traj_length,
             weight=weight,
             taylor_order=taylor_order,
-            use_taylor_mode=use_taylor_mode,
-            multiterm=multiterm,
         )
 
     def __call__(
@@ -493,8 +467,5 @@ class EfficientNeighborhoodMSELoss(NeighborhoodMSELoss):
 
         loss_neigh = neighborhood_loss(u_nn_pred, u_nn_data)
 
-        if self.multiterm:
-            loss = [loss_traj, self.weight * loss_neigh]
-        else:
-            loss = loss_traj + self.weight * loss_neigh
+        loss = loss_traj + self.weight * loss_neigh
         return loss, {"mse": loss_traj, "loss_neighbors": loss_neigh}
