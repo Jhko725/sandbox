@@ -13,6 +13,7 @@ from hydra.utils import instantiate
 from neighborwatch.continuous import Lorenz63
 from neighborwatch.data.dataset import Coordinates, TimeSeriesDataset
 from neighborwatch.data.utils import generate_ode_dataset
+from neighborwatch.losses import Loss
 from neighborwatch.neighborhood.selection import build_neighbor_table
 from neighborwatch.training import VanillaTrainer
 from omegaconf import DictConfig, OmegaConf
@@ -75,7 +76,8 @@ def dataset() -> TimeSeriesDataset:
 def test_two_training_steps_give_a_finite_loss(
     method: str, dataset: TimeSeriesDataset, tmp_path: Path
 ):
-    """The model, the loss and the loader of each method train for two finite steps."""
+    """The loss of each method is a `Loss` whose check passes on the method's model and
+    loader, and the three train for two finite steps."""
     cfg = compose_config(method, tmp_path)
     model = instantiate(cfg.model)
     key_table, key_loader = jax.random.split(jax.random.key(cfg.model.key.seed))
@@ -87,6 +89,8 @@ def test_two_training_steps_give_a_finite_loss(
     else:
         loader = loader_partial(dataset)
     loss_fn = instantiate(cfg.method.loss_fn)
+    assert isinstance(loss_fn, Loss)
+    loss_fn.check(model, loader)
     trainer: VanillaTrainer = instantiate(cfg.training)
     config = OmegaConf.to_container(cfg, resolve=True, throw_on_missing=True)
     assert isinstance(config, dict)

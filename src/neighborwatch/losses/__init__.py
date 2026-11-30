@@ -19,6 +19,11 @@ from .propagation import (
 )
 from .terms import (
     AbstractTerm as AbstractTerm,
+    ConditionalRegularization as ConditionalRegularization,
+    JacobianMatchingTerm as JacobianMatchingTerm,
+    JacobianTargets as JacobianTargets,
     NeighborhoodTerm as NeighborhoodTerm,
     TrajectoryTerm as TrajectoryTerm,
+    true_system_targets as true_system_targets,
+    UnconditionalRegularization as UnconditionalRegularization,
 )

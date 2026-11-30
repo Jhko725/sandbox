@@ -1,10 +1,25 @@
 name: "neighborhood"
 
 loss_fn:
-  _target_: neighborwatch.neighborhood.neighborhood.NeighborhoodMSELoss
-  neighbor_traj_length: ${..loader_partial.segment_length}
-  weight: 100
-  taylor_order: 2
+  _target_: neighborwatch.losses.Loss
+  _convert_: all
+  terms:
+    trajectory:
+      _target_: neighborwatch.losses.TrajectoryTerm
+    neighborhood:
+      _target_: neighborwatch.losses.NeighborhoodTerm
+      discrepancy:
+        _target_: neighborwatch.losses.MMDDiscrepancy
+        bandwidth:
+          # The fixed bandwidths of the submitted method (decision 10.14), the
+          # default of maximum_mean_discrepancy; a tuple, since the field is static.
+          _target_: builtins.tuple
+          _args_: [[0.2, 0.5, 0.9, 1.3]]
+  default_weights:
+    trajectory: 1.0
+    neighborhood: 100
+  propagation: second_order
+  neighbor_rollout_length: ${..loader_partial.segment_length}
 
 loader_partial:
   _partial_: true
@@ -27,4 +42,4 @@ selection:
   theiler_window: 50
   metric: full_state
 
-subsavedir: ${.name}/num_neighbors=${.loader_partial.num_neighbors}_weight=${.loss_fn.weight}
+subsavedir: ${.name}/num_neighbors=${.loader_partial.num_neighbors}_weight=${.loss_fn.default_weights.neighborhood}

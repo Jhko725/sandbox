@@ -27,8 +27,8 @@ class _VariationalEquations(eqx.Module):
 
     The state is the pair `(center, displacements)`. The expansion is evaluated at the
     neighbor position `center + displacement` by forward-mode derivatives of the model's
-    vector field along `neighbor - center`, so that the arithmetic is that of
-    `NeuralNeighborhoodFlow.vector_field` in `neighborhood/neighborhood.py`.
+    vector field along `neighbor - center`, so that the arithmetic is that of the
+    neighborhood flow of the submitted method (commit `3b12b0d`).
     """
 
     model: AbstractVectorFieldModel

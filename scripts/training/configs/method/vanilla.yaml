@@ -1,7 +1,15 @@
 name: "vanilla"
 
 loss_fn:
-  _target_: neighborwatch.loss_functions.MSELoss
+  _target_: neighborwatch.losses.Loss
+  _convert_: all
+  terms:
+    trajectory:
+      _target_: neighborwatch.losses.TrajectoryTerm
+  default_weights:
+    trajectory: 1.0
+  propagation: null
+  neighbor_rollout_length: null
 
 loader_partial:
   _partial_: true

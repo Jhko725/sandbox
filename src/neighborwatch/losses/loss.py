@@ -22,8 +22,8 @@ class Loss(eqx.Module):
 
     A method is a configuration of this class (decision 10.11). The prediction is
     computed once per batch by `rollout`, with the neighbors of the exact neighbor solve
-    only when a term needs them (decision 10.12). The weights are passed in at the
-    call, and `default_weights` stand in when none are.
+    and the model's Jacobians only when a term needs them (decision 10.12). The weights
+    are passed in at the call, and `default_weights` stand in when none are.
 
     **Fields:**
 
@@ -82,6 +82,11 @@ class Loss(eqx.Module):
     def needs_exact_neighbors(self) -> bool:
         """Whether a term reads the neighbors of the exact neighbor solve."""
         return any(term.needs_exact_neighbors for term in self.terms.values())
+
+    @property
+    def needs_jacobians(self) -> bool:
+        """Whether a term reads the model's Jacobians."""
+        return any(term.needs_jacobians for term in self.terms.values())
 
     def check(self, model: AbstractDynamicsModel, loader: SegmentLoader) -> None:
         """Check before training that the model and the loader give every term what it
@@ -167,6 +172,7 @@ class Loss(eqx.Module):
             self.propagation,
             self.neighbor_rollout_length,
             exact_neighbors=self.needs_exact_neighbors,
+            jacobians=self.needs_jacobians,
         )
         values = {name: term(prediction, batch) for name, term in self.terms.items()}
         return values, {}

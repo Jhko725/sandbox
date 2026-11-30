@@ -1,8 +1,30 @@
 name: "dyslim"
 loss_fn:
-  _target_: neighborwatch.loss_functions.DySLIMLoss
-  lambda_1: 1
-  lambda_2: 100
+  _target_: neighborwatch.losses.Loss
+  _convert_: all
+  terms:
+    trajectory:
+      _target_: neighborwatch.losses.TrajectoryTerm
+    unconditional:
+      _target_: neighborwatch.losses.UnconditionalRegularization
+      bandwidth:
+        # The fixed bandwidths of the submitted method (decision 10.14), the
+        # default of maximum_mean_discrepancy; a tuple, since the field is static.
+        _target_: builtins.tuple
+        _args_: [[0.2, 0.5, 0.9, 1.3]]
+    conditional:
+      _target_: neighborwatch.losses.ConditionalRegularization
+      bandwidth:
+        # The fixed bandwidths of the submitted method (decision 10.14), the
+        # default of maximum_mean_discrepancy; a tuple, since the field is static.
+        _target_: builtins.tuple
+        _args_: [[0.2, 0.5, 0.9, 1.3]]
+  default_weights:
+    trajectory: 1.0
+    unconditional: 1
+    conditional: 100
+  propagation: null
+  neighbor_rollout_length: null
 
 loader_partial:
   _partial_: true
@@ -13,4 +35,4 @@ loader_partial:
     batch_size: 2048
     random_seed: 0
 
-subsavedir: ${.name}/lambda_1=${.loss_fn.lambda_1}_lambda_2=${.loss_fn.lambda_2}
+subsavedir: ${.name}/lambda_1=${.loss_fn.default_weights.unconditional}_lambda_2=${.loss_fn.default_weights.conditional}

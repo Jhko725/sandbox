@@ -13,7 +13,7 @@ from jaxtyping import PRNGKeyArray
 from orbax.checkpoint._src.checkpoint_managers.preservation_policy import BestN
 
 from neighborwatch.data.loaders import SegmentLoader
-from neighborwatch.loss_functions import AbstractDynamicsLoss
+from neighborwatch.losses import Loss
 from neighborwatch.models.abstract import AbstractDynamicsModel
 
 
@@ -47,7 +47,7 @@ class BaseTrainer(ABC):
     def train(
         self,
         model: AbstractDynamicsModel,
-        loss_fn: AbstractDynamicsLoss,
+        loss_fn: Loss,
         train_loader: SegmentLoader,
         validation_loader: SegmentLoader | None = None,
         args: Any = None,
@@ -110,7 +110,7 @@ class BaseTrainer(ABC):
     @abstractmethod
     def make_step_fn(
         self,
-        loss_fn: AbstractDynamicsLoss,
+        loss_fn: Loss,
         train_loader: SegmentLoader,
         validation_loader: SegmentLoader | None,
         metric_fn_dict: dict[str, Callable] | None,

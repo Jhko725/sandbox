@@ -3,7 +3,7 @@ from pathlib import Path
 import hydra
 import jax
 from neighborwatch.data.identity import apply_view, load_view
-from neighborwatch.loss_functions import AbstractDynamicsLoss
+from neighborwatch.losses import Loss
 from neighborwatch.neighborhood.cache import load_or_build_table, validation_table
 from neighborwatch.training.vanilla import VanillaTrainer
 from omegaconf import DictConfig, OmegaConf
@@ -50,7 +50,11 @@ def main(cfg: DictConfig) -> None:
     trainer: VanillaTrainer = hydra.utils.instantiate(cfg.training)
     trainer.savedir = trainer.savedir / cfg.method.subsavedir
     config_dict = OmegaConf.to_container(cfg, resolve=True, throw_on_missing=True)
-    loss_fn: AbstractDynamicsLoss = hydra.utils.instantiate(cfg.method.loss_fn)
+    loss_fn: Loss = hydra.utils.instantiate(cfg.method.loss_fn)
+    # Fail before training, naming the term, when the model or a loader does not
+    # give a term what it needs.
+    loss_fn.check(model, loader_train)
+    loss_fn.check(model, loader_valid)
 
     model, _ = trainer.train(
         model, loss_fn, loader_train, loader_valid, key=key_loader, config=config_dict

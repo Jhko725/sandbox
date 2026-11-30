@@ -1,5 +1,6 @@
 """Laws of the loss: the discrepancies, the weighted sum, the trajectory term, the three
-propagations, the shared exact neighbor solve, and the check before training."""
+propagations, the shared exact neighbor solve, the check before training, the two
+regularizations of DySLIM and the Jacobian matching term."""
 
 from collections.abc import Mapping
 from typing import cast
@@ -19,9 +20,11 @@ from neighborwatch.data.loaders import Batch, FullBatching, SegmentLoader
 from neighborwatch.losses import (
     AbstractNeighborhoodDiscrepancy,
     AbstractTerm,
+    ConditionalRegularization,
     exact,
     first_order,
     get_propagation,
+    JacobianMatchingTerm,
     Loss,
     MMDDiscrepancy,
     NeighborhoodTerm,
@@ -29,6 +32,8 @@ from neighborwatch.losses import (
     rollout,
     second_order,
     TrajectoryTerm,
+    true_system_targets,
+    UnconditionalRegularization,
 )
 from neighborwatch.models import AbstractDynamicsModel, NeuralODE
 
@@ -264,11 +269,17 @@ def test_exact_neighbors_are_solved_once(random_batch: Batch):
         "exact",
         _SEGMENT_LENGTH,
         exact_neighbors=exact_loss.needs_exact_neighbors,
+        jacobians=False,
     )
     assert prediction.neighbors_exact is prediction.neighbors
 
     prediction = rollout(
-        model, random_batch, "second_order", _SEGMENT_LENGTH, exact_neighbors=True
+        model,
+        random_batch,
+        "second_order",
+        _SEGMENT_LENGTH,
+        exact_neighbors=True,
+        jacobians=False,
     )
     assert prediction.neighbors is not None
     assert prediction.neighbors_exact is not None
@@ -286,6 +297,7 @@ def test_exact_neighbors_are_solved_once(random_batch: Batch):
         "second_order",
         _SEGMENT_LENGTH,
         exact_neighbors=neighborhood_loss.needs_exact_neighbors,
+        jacobians=False,
     )
     assert prediction.neighbors_exact is None
 
@@ -307,17 +319,20 @@ class _Hold(AbstractDynamicsModel, strict=True):
         return jnp.tile(context[-1], (ts_target.shape[0], 1))
 
 
-def test_check_names_the_term_whose_needs_are_unmet():
-    """`Loss.check` raises for a neighborhood term with a loader without a neighbor
-    table, and for a propagation by the variational equations with a model that is not
-    an `AbstractVectorFieldModel`."""
+def _segment_loader() -> SegmentLoader:
+    """A loader without a neighbor table, over two trajectories of zeros."""
     t = np.tile(np.linspace(0.0, 0.9, 10), (2, 1))
     dataset = TimeSeriesDataset(
         t=t, u=np.zeros((2, 10, _DIM)), period=None, lyapunovs=None, coordinates=None
     )
-    loader = cast(
-        SegmentLoader, SegmentLoader(dataset, _SEGMENT_LENGTH, FullBatching())
-    )
+    return cast(SegmentLoader, SegmentLoader(dataset, _SEGMENT_LENGTH, FullBatching()))
+
+
+def test_check_names_the_term_whose_needs_are_unmet():
+    """`Loss.check` raises for a neighborhood term with a loader without a neighbor
+    table, and for a propagation by the variational equations with a model that is not
+    an `AbstractVectorFieldModel`."""
+    loader = _segment_loader()
     loss = make_loss(
         {
             "trajectory": TrajectoryTerm(),
@@ -353,3 +368,77 @@ def test_construction_raises_on_inconsistent_arguments():
         make_loss({"neighborhood": neighborhood}, {"neighborhood": 1.0}, None, None)
     with pytest.raises(ValueError, match="Unknown propagation"):
         get_propagation("taylor")
+
+
+@given(states=arrays(np.float64, (4, _DIM), elements=st.floats(-2.0, 2.0, width=64)))
+def test_regularizations_vanish_on_a_constant_batch(states: np.ndarray):
+    """Both regularizations of DySLIM are zero when every segment stays at its first
+    state and the model predicts exactly that: the predicted and the observed centers
+    are then one sample at every time, and so are the observed initial states."""
+    num_times = 3
+    ts = jnp.tile(jnp.linspace(0.0, 0.2, num_times), (states.shape[0], 1))
+    centers = jnp.repeat(jnp.asarray(states)[:, None], num_times, axis=1)
+    loss = make_loss(
+        {
+            "unconditional": UnconditionalRegularization(_BANDWIDTH),
+            "conditional": ConditionalRegularization(_BANDWIDTH),
+        },
+        {"unconditional": 1.0, "conditional": 100.0},
+        None,
+        None,
+    )
+    values, _ = eqx.filter_jit(loss.compute_terms)(
+        cast(_Hold, _Hold(dim=_DIM)), make_batch(ts, centers, None)
+    )
+    assert float(values["unconditional"]) == 0.0
+    assert float(values["conditional"]) == 0.0
+
+
+def test_jacobian_matching_vanishes_for_the_true_system(random_batch: Batch):
+    """The Lorenz63 field wrapped as a model, matched against its own Jacobians as
+    targets, gives a Jacobian matching term of zero."""
+    loss = make_loss(
+        {
+            "jacobian_matching": JacobianMatchingTerm(
+                true_system_targets(cast(Lorenz63, Lorenz63()))
+            )
+        },
+        {"jacobian_matching": 1.0},
+        None,
+        None,
+    )
+    model = lorenz_ode(SOLVER["tight"])
+    loss.check(model, _segment_loader())
+    values, _ = eqx.filter_jit(loss.compute_terms)(model, random_batch)
+    assert float(values["jacobian_matching"]) == 0.0
+
+
+@given(
+    fields=arrays(np.float64, (2, _DIM, _DIM), elements=st.floats(-2.0, 2.0, width=64))
+)
+def test_jacobian_matching_of_two_linear_fields(
+    random_batch: Batch, fields: np.ndarray
+):
+    """For the model `du/dt = A u` and the targets of the system `du/dt = B u`, the
+    Jacobians are `A` and `B` at every state, so the term is `mean((A - B)**2)`."""
+    a, b = fields
+    loss = make_loss(
+        {
+            "jacobian_matching": JacobianMatchingTerm(
+                true_system_targets(linear_ode(jnp.asarray(b), SOLVER["tight"]))
+            )
+        },
+        {"jacobian_matching": 1.0},
+        None,
+        None,
+    )
+    values = eqx.filter_jit(loss.compute_terms)(
+        linear_ode(jnp.asarray(a), SOLVER["bounded"]), random_batch
+    )[0]
+    expected = float(np.mean((a - b) ** 2))
+    np.testing.assert_allclose(
+        float(values["jacobian_matching"]),
+        expected,
+        rtol=TOL["jacobian"],
+        atol=TOL["jacobian"],
+    )
