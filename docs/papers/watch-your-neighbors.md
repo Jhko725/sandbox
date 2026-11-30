@@ -1,7 +1,7 @@
 ---
 type: paper
 status: current
-updated: 2026-11-30
+updated: 2026-12-01
 sources:
   - "Project file ICLR2027 submission.pdf"
   - "docs/paper-map.md of the branch docs-conventions at 5b78193"
@@ -76,8 +76,8 @@ is revised for the next venue.
 | # | Difference | Evidence | Decides | By when |
 |---|---|---|---|---|
 | D1 (F5) | The neighborhood loss is a V-statistic MMD, which averages the full kernel matrices with their diagonals. The paper's Eq. 8 writes the unbiased estimator. | `src/neighborwatch/metrics/measure_distances.py:55` | Joon | the revised draft |
-| D2 (F6) | Validation data are loaded without noise. Appendix C says that checkpoint selection used noisy validation data. | `scripts/training/train_baselines.py:28-30` | Joon | the revised draft |
-| D3 (F9) | The efficient loss integrates each neighbor twice, once in the Taylor system and once exactly. Appendix H counts the first only. | `src/neighborwatch/neighborhood/neighborhood.py:431-438` | Joon | the revised draft |
-| D4 (F10) | A batch has `batch_size // num_neighbors` centers with `num_neighbors - 1` neighbors each. The paper writes B = B′(K+1). | `src/neighborwatch/neighborhood/neighborhood.py:101-104` | Joon | the revised draft |
+| D2 (F6) | Validation data are loaded without noise. Appendix C says that checkpoint selection used noisy validation data. | `scripts/training/train_baselines.py:28-30` at `eda16b7`; since the branch `contracts` validation data are noised (`train_baselines.py:28`) | Joon | the revised draft |
+| D3 (F9) | The efficient loss integrates each neighbor twice, once in the Taylor system and once exactly. Appendix H counts the first only. | `src/neighborwatch/neighborhood/neighborhood.py:431-438` at `eda16b7`; now `rollout` in `src/neighborwatch/losses/prediction.py` | Joon | the revised draft |
+| D4 (F10) | A batch has `batch_size // num_neighbors` centers with `num_neighbors - 1` neighbors each. The paper writes B = B′(K+1). | `src/neighborwatch/neighborhood/neighborhood.py:101-104` at `eda16b7`; since the branch `contracts` the method file writes 64 centers and 31 neighbors (`scripts/training/configs/method/efficient_neighborhood.yaml`) | Joon | the revised draft |
 | D5 (F11) | Appendix B.2 labels the Lorenz63 parameters (ρ, σ, β) = (10, 8/3, 28), which is the order (σ, β, ρ). | reviewer maHS, ICLR 2027 | Joon | the revised draft |
 | D6 (F12) | Eq. 15 squares the norm in a root-mean-square error. | reviewer maHS, ICLR 2027 | Joon | the revised draft |

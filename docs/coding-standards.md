@@ -1,7 +1,7 @@
 ---
 type: reference
 status: current
-updated: 2026-11-30
+updated: 2026-12-01
 sources:
   - "UniversalForceReconstruction docs/coding-standards.md at b80a341"
   - "plans/2026-11-30-conventions.md, sections 2 and 5"
@@ -38,25 +38,30 @@ before `just check` runs.
 ## Scopes
 
 The strict checks apply to listed clean paths (rule R6). The list is held once, as
-`clean` under `[tool.neighborwatch]` of `pyproject.toml`, and starts as `tests`,
+`clean` under `[tool.neighborwatch]` of `pyproject.toml`. It started as `tests`,
 `scripts/checks` and `scripts/docs` (assumption A6 of the plan
-[`plans/2026-11-30-conventions.md`](plans/2026-11-30-conventions.md)). No module of the
-package `src/neighborwatch` is in it. The check scripts, `just check`'s `ty` call and the
-jaxtyping import hook of `tests/conftest.py` read the list with `tomllib`; ruff's
-per-file ignores in `pyproject.toml` carry a copy, because ruff cannot read it. A module
-joins the list in the branch that rewrites it and never leaves. There is no `legacy/`
-directory: code outside the list is deleted or rewritten by a later branch.
+[`plans/2026-11-30-conventions.md`](plans/2026-11-30-conventions.md)). The branch
+`contracts` added the modules that it wrote or rewrote: `src/neighborwatch/continuous`,
+`models`, `data`, `neighborhood` and `losses` (assumption A3 of the plan
+[`plans/2026-12-01-contracts.md`](plans/2026-12-01-contracts.md)). An entry is a
+directory or one file. The check scripts, `just check`'s `ty` call and the jaxtyping
+import hook of `tests/conftest.py` read the list with `tomllib`; ruff's per-file ignores
+in `pyproject.toml` carry a copy, because ruff cannot read it. A module joins the list
+in the branch that rewrites it and never leaves. There is no `legacy/` directory: code
+outside the list is deleted or rewritten by a later branch.
 
 ## Rules
 
 Rules R1 to R9 come from section 5 of the plan
 [`plans/2026-11-30-conventions.md`](plans/2026-11-30-conventions.md), which renumbers
-the rules of UniversalForceReconstruction for this repository.
+the rules of UniversalForceReconstruction for this repository. Rules R10 to R12 and the
+present wording of R1 come from section 5 of the plan
+[`plans/2026-12-01-contracts.md`](plans/2026-12-01-contracts.md).
 
 - **R1. The method core is Joon's.** Claude writes infrastructure: packaging and
   tooling, tests, data generation and loading, evaluation and analysis scripts, figures
-  from recorded results, and documents. Joon writes `neighborhood/`, `loss_functions.py`
-  and `pushforward.py`, and every claim of the paper. Claude reviews the method core,
+  from recorded results, and documents. Joon writes `neighborhood/` and `losses/` of
+  `src/neighborwatch`, and every claim of the paper. Claude reviews the method core,
   and refactors it only after Joon has a working prototype, in a branch that Joon
   reviews file by file. A commit by Claude that touches the method core says so in the
   change document's *Design*. Conclusions in `docs/findings.md` and in experiment
@@ -80,6 +85,14 @@ the rules of UniversalForceReconstruction for this repository.
 - **R9. A test pins a property of our code that could be wrong.** It never pins the
   behavior of JAX, diffrax, or NumPy. A formula is not tested against a second copy of
   the same formula.
+- **R10. One route to a derivative.** The Jacobian of a vector field is obtained by
+  differentiating `vector_field`. A class does not carry a hand-written Jacobian; a
+  hand-written one lives under `tests/` as an oracle.
+- **R11. A cache names what it was computed from.** A cached array is stored with the
+  key of its inputs and a hash of the array it was computed on. A reader that finds a
+  different hash raises; it does not recompute silently.
+- **R12. A random draw has a named key.** No function has a default PRNG key, and no
+  key is built at import.
 
 ## Containers
 
@@ -87,7 +100,7 @@ Rule R2 follows the equinox ecosystem, in which every pytree of diffrax, optimis
 lineax is an `eqx.Module` and a frozen dataclass appears only for data that must not be
 a pytree node. A mutable `@dataclass` is only for configuration schemas and stateful
 services. `scripts/checks/check_containers.py` checks the rule on the clean scope under
-`src/neighborwatch`, which does not exist before the fold of `prune-and-fold`. A check
+`src/neighborwatch`. A check
 takes the names of the files to read from `prek` and applies its own skip list to them.
 
 ## Checks

@@ -50,14 +50,14 @@ implements one commit from a brief reads what its brief names, and nothing else 
 **The method core is Joon's (R1).** Claude writes infrastructure: packaging and
 tooling, tests, data generation and loading, evaluation and analysis scripts, figures
 from recorded results, and documents. Joon writes `neighborhood/` and
-`loss_functions.py` of `src/neighborwatch`, and every claim of the paper. Claude
+`losses/` of `src/neighborwatch`, and every claim of the paper. Claude
 reviews the method core, and refactors it only after Joon has a working prototype, in a
 branch that Joon reviews file by file. A commit by Claude that touches the method core
 says so in the change document's *Design*. No hook guards these files: the change
 document and the diff show every edit of them. Conclusions in `docs/findings.md` and in
 experiment reports are Joon's, or are marked `[unconfirmed]`.
 
-The other rules (R2 to R9) and the checks that enforce them are in
+The other rules (R2 to R12) and the checks that enforce them are in
 `docs/coding-standards.md`.
 
 ## Repository facts

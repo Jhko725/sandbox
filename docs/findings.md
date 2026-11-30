@@ -1,10 +1,11 @@
 ---
 type: findings
 status: current
-updated: 2026-11-30
+updated: 2026-12-01
 sources:
   - "docs/findings.md of the branch docs-conventions at 5b78193, rows F1 to F4"
   - "plans/2026-11-30-conventions.md, unit 3, rows F5 to F10"
+  - "plans/2026-12-01-contracts.md, section 8, rows F13 to F16"
 ---
 
 # Findings
@@ -15,7 +16,10 @@ goes in [`roadmap.md`](roadmap.md) instead. Rows F1 to F4 are carried with their
 standing on the branch `docs-conventions` at `5b78193`, where the documents they name
 were planned; those documents do not exist on this branch. Rows F5 to F10 were read at
 `3b12b0d` by the planning session of 2026-11-30, and their paths and line numbers refer
-to that commit.
+to that commit. Rows F13 to F16 come from the planning rounds of the branch `contracts`;
+the numbers F11 and F12 are left free, because
+[`papers/watch-your-neighbors.md`](papers/watch-your-neighbors.md) uses them for two
+rows of the first plan's table that this ledger does not hold.
 
 | # | Date | Finding | Evidence | Affects | Action and state |
 |---|---|---|---|---|---|
@@ -30,4 +34,22 @@ to that commit.
 | F9 | 2026-11-30 | The efficient loss integrates each neighbor twice, once in the Taylor system and once exactly. Appendix H counts the first only. | `neighborhood.py:465-472` | Appendix H; Tables 9 and 10 | open |
 | F10 | 2026-11-30 | A batch has `batch_size // num_neighbors` centers with `num_neighbors - 1` neighbors each. The paper writes B = B′(K+1). | `neighborhood.py:108-111` | Section 4; Appendix H | open |
 
+| F13 | 2026-12-01 | The DySLIM paper states an unbiased MMD estimator, while the authors' code and ours take a plain mean over all pairs of the kernel matrices. [unconfirmed] | `google-research/swirl-dynamics` at `2371d8f`, `measure_distances.py:93`, read by the planning session (plan, section 8); `src/neighborwatch/metrics/measure_distances.py:55` | how the DySLIM baseline and Eq. 8 are described | open; the estimator is kept (plan, decisions 10.14 and 10.18) |
+| F14 | 2026-12-01 | The analysis scripts add noise and then standardize by the statistics of the noisy training set, while training standardizes by the clean statistics and then adds noise. [unconfirmed] | `scripts/analysis_lyapunov.py:23-31`; `scripts/analysis_sinkhorn.py:24-32`; `load_view` in `src/neighborwatch/data/identity.py` | the coordinates of every number that the analysis scripts produced | open; the scripts keep their order until the branch `runner` replaces them |
+| F15 | 2026-12-01 | Three behaviors of the submitted losses are kept on purpose: the means over time include the initial step, where the prediction equals the data; the MMD is a V-statistic; its bandwidths are fixed at 0.2, 0.5, 0.9 and 1.3 in standardized coordinates. [unconfirmed] | `TrajectoryTerm` and `NeighborhoodTerm` in `src/neighborwatch/losses/terms.py`; the method files under `scripts/training/configs/method/`; plan, decision 10.14 | the scale of every loss value, and how the losses behave as the dimension grows | open; changing any of them is a method decision of stage 2 |
+| F16 | 2026-12-01 | From about 12 dimensions the nearest neighbor of a point lies at 30% to 60% of the distance between random points, on simulations at the repository's data shape. The submission's search for the outer radius, `find_r_max` at `r_max_init: 1.5`, may have raised on the stored 18-dimensional data. [unconfirmed] | the planning session's simulations (plan, section 8); not rerun on this branch | whether an annulus exists in high dimension; finding F1 | open; stage 1 of the experiments checks the stored 18-dimensional data |
 2026-11-30, `prune-and-fold`: the evidence of F5 to F10 names paths and lines of `3b12b0d`. After the deletions and the fold the same lines are: F5 `src/neighborwatch/metrics/measure_distances.py:55`; F6 `scripts/training/train_baselines.py:28-30`; F7 `scripts/training/configs/method/efficient_neighborhood.yaml:25`, `scripts/training/train_baselines.py:32-34` and `src/neighborwatch/neighborhood/neighborhood.py:150`; F8 `src/neighborwatch/neighborhood/neighborhood.py:140-148`; F9 `src/neighborwatch/neighborhood/neighborhood.py:431-438`; F10 `src/neighborwatch/neighborhood/neighborhood.py:101-104`.
+
+2026-12-01, `contracts`: the branch changes the code behind F6 to F10, so the evidence
+lines above name files that no longer exist. For runs after the branch: validation data
+are noised under the dataset view (F6; `scripts/training/train_baselines.py:28`); the
+neighbor table is cached under a key of the view and the selection settings, with a
+hash of the array (F7; `src/neighborwatch/neighborhood/cache.py`); neighbors of the
+same trajectory within the Theiler window are excluded (F8;
+`src/neighborwatch/neighborhood/selection.py`); the efficient method still solves each
+neighbor twice under the second-order variational equations, and once under the exact
+neighbor solve (F9; `rollout` in `src/neighborwatch/losses/prediction.py`); the
+efficient method has 64 centers with 31 neighbors each, written in
+`scripts/training/configs/method/efficient_neighborhood.yaml`, so that
+B = B′(K+1) holds with B = 2048 (F10). The numbers of the submission were produced by
+the old code, so each row stays open for the paper until Joon decides it.

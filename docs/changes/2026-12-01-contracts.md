@@ -1,6 +1,6 @@
 ---
 type: change
-status: in-progress
+status: landed
 updated: 2026-12-01
 sources:
   - "../plans/2026-12-01-contracts.md"
@@ -11,9 +11,27 @@ sources:
 ## Summary
 
 The branch gives every method of `neighborwatch` one model interface, one dataset
-identity, one neighbor table and one way to compose a loss. It implements the plan
-[`2026-12-01-contracts.md`](../plans/2026-12-01-contracts.md), unit by unit. This
-section is completed in unit 8.
+identity, one neighbor table and one way to compose a loss. It implements units 0 to 8
+of the plan [`2026-12-01-contracts.md`](../plans/2026-12-01-contracts.md).
+
+- **The model** is one of three rungs over the base class `AbstractVectorField`, and
+  every prediction starts from a context and uses the model's own `SolverConfig`
+  ([ADR-0002](../decisions/0002-model-contract.md)).
+- **The dataset** is a clean file with a content hash and a view that names the
+  trajectory count, the noise level, the noise seed and the coordinates
+  ([ADR-0003](../decisions/0003-dataset-identity.md)).
+- **The neighbors** of every center are a fixed-shape table, built by one function,
+  cached under a key of its inputs, and drawn from by one loader that yields one batch
+  record ([ADR-0004](../decisions/0004-neighbor-table.md)).
+- **The loss** is a set of named weighted terms over one shared prediction, and every
+  method is a configuration of it ([ADR-0005](../decisions/0005-loss-of-terms.md)).
+
+The submitted losses compute what they computed: on one fixed batch, each old loss
+class and its new configuration agree to 2.2e-16 relative or better (*Tests*). What a
+training run sees did change, on Joon's decisions: the noise estimate, the Theiler
+window, the stored subset of the annulus, the draws without replacement, the noisy
+validation data, and the step bound of the solver. The training script ran after every
+unit, which a bridge test checks with two steps of each method.
 
 ## Design
 
@@ -151,9 +169,149 @@ integer lives in the configuration only. `model/base.yaml` builds `key` with
 builders, after which each function would build its own key and the one run seed of
 `runner` could not be split.
 
-**The clean scope during the branch (A3). [unconfirmed]** `continuous` joined in unit
-1. A directory that still holds a file of the old code joins file by file, and as a
-directory in the unit that deletes the old file.
+**Unit 4, method core (R1): neighbor selection.** `neighborhood/noise.py`,
+`selection.py` and `table.py` are new and replace `radius_selection.py` and the
+selection half of `neighborhood.py`. Three decisions of Joon's change what a run sees:
+the noise estimate by second differences with a MAD scale in place of the spline fit
+(10.4), the nearest-neighbor strategy beside the annulus (10.5), and the Theiler window
+of 50 steps (10.6). The annulus strategy also stores at most 256 neighbors per center,
+a uniform random subset (10.7).
+
+**Unit 4, decisions taken in the unit. [unconfirmed]**
+
+- `find_outer_radius` keeps the definition of the old `find_r_max`: the mean over all
+  centers of the number of points at a distance between the inner radius and `r`, the
+  center excluded and no Theiler window applied, equals `outer_fraction` times the
+  number of points. It finds `r` by two histogram passes of 1,024 bins over all pairs
+  and a linear interpolation in the final bin. The old route swept 15 radii from
+  `r_max_init`.
+- `search_neighbors` is the search with given radii, which `validation_table` calls.
+- The annulus draw folds the key with the index of each center, so the table does not
+  depend on the chunk size.
+- `SelectionSettings` also rejects an `outer_fraction` outside (0, 1), a
+  `max_neighbors` below 1 and a negative `theiler_window`; both drivers raise when
+  `jax_enable_x64` is off (rule R4).
+- `radius_selection.py` stayed until unit 5. The plan deleted it at the end of unit 4,
+  while the old loader, which unit 5 deletes, still imported it.
+- The tests use a sine with Gaussian noise of 0.01 for the comparison of the two noise
+  estimates, a Theiler window of 5 steps, and `scipy.spatial.KDTree` as the oracle.
+  A pure sine at 100 points per period cannot pass "agree within 5%"; on the
+  1,000-point fixture no pair 20 or more steps apart lies in the annulus; ty does not
+  resolve `cKDTree`, and `KDTree` is the same implementation since SciPy 1.6.
+
+**Unit 5, method core (R1): the loader.** `NeighborhoodSegmentLoader`,
+`sample_neighbor_inds`, `AdjacencyMatrix`, `_build_adjacency_matrix` and
+`save_loader_cache` are deleted from `neighborhood/neighborhood.py`, and
+`radius_selection.py` with them. The old loss classes read the fields of `Batch` in
+place of tuples, at three places in `loss_functions.py` and two in `neighborhood.py`.
+`neighborhood/cache.py` is new.
+
+**Unit 5, decisions taken in the unit. [unconfirmed]**
+
+- `BaseTrainer.train` takes a keyword-only `key` and splits it for the two loaders.
+  The calls of `loader.init` are in `training/base.py`, so the edit went there and not
+  into `training/vanilla.py`, which the plan named.
+- `train_baselines.py` splits the keys of the table, the validation table and the
+  loaders from `jax.random.key(cfg.model.key.seed)`, the root that also initializes
+  the model, until `runner` brings one run seed.
+- The cache directory is `neighbor_tables/` beside the training file (A7). Only the
+  training table is cached.
+- A center is valid with at least `num_neighbors` eligible neighbors, as the plan says;
+  the old test was a count above `num_neighbors`. The neighbors of an invalid center
+  are replaced by the center itself, as in the old fallback, and the masked mean leaves
+  them out.
+- `neighbor_rollout_length` is `${.segment_length}` in both method files, 5 and 11,
+  the length that the old truncation used.
+- `AbstractBatching.batch_size` is an abstract property and the two strategies store
+  `_batch_size`, which is the form that ty and equinox both accept. The batching
+  strategies lost the default `random_seed` (R12).
+- `inner_multiplier` is written `8.0` in the method files, since the field is a float.
+
+**Units 6 and 7, method core (R1): the loss.** `losses/` is new and carries the content
+of `NeighborhoodMSELoss`, `EfficientNeighborhoodMSELoss` and `NeuralNeighborhoodFlow`
+(unit 6) and of `MSELoss`, `DySLIMLoss` and `JacobianMatchingMSE` (unit 7). Unit 7
+deleted `loss_functions.py` and `neighborhood/neighborhood.py` after the transition
+check. `PairedDisplacementDiscrepancy` is method-core code that Joon has not prototyped
+(A2): the mean squared difference between the predicted and the observed displacement
+of each neighbor.
+
+**Decisions of section 10 that are not ADRs.**
+
+- **10.14, preserved behaviors.** The means over time include the initial step, the
+  MMD is a V-statistic, and its bandwidths are fixed. Changing any of them shifts every
+  number and is a method decision (finding F15).
+- **10.15.** A discrepancy receives the positions of the neighbors and of the centers.
+  `MMDDiscrepancy` uses the neighbor positions only, as the submitted method does.
+- **10.16.** A loss has the rollout length of its batch and a neighbor rollout length.
+  With neighbors, the centers come out of the joint solve of the propagation for the
+  neighbor rollout and are continued from its last state, as in the old classes. The
+  plan's wording, centers by `model.predict`, would differ from that at the solver's
+  tolerance and fail the transition check.
+- **10.17.** `EfficientNeighborhoodMSELoss` is `TrajectoryTerm(include_neighbors=True)`.
+  When the segment is longer than the neighbor rollout, the term averages each center
+  over the segment and each neighbor over the neighbor rollout; the old class required
+  equal lengths.
+- **10.18.** DySLIM is `UnconditionalRegularization` and `ConditionalRegularization`,
+  with the estimator of the authors' code (finding F13).
+- **10.19.** `JacobianMatchingTerm(targets)` with the provider
+  `true_system_targets(system)`. Estimated targets are deferred to the roadmap's open
+  topics.
+- **10.21.** No goldens are kept. The transition check ran once on one fixed batch,
+  and its table is in *Tests*.
+- **10.23.** The efficient method is `batch_size: 64` and `num_neighbors: 31` in its
+  method file, with a test of 64 × (31 + 1) against the batch size of Vanilla, and one
+  shared exact neighbor solve under the propagation `exact`.
+
+**Units 6 and 7, decisions taken in the units. [unconfirmed]**
+
+- `Prediction` and `rollout` are in `losses/prediction.py` and not in `loss.py`, which
+  would import `terms.py` in a circle.
+- The method that the plan calls `Loss.terms` is `Loss.compute_terms`, because the
+  field is named `terms`.
+- With `include_neighbors`, the exact neighbor solve uses the times of each center;
+  the old class used the times of the first center for every neighbor. The trajectory
+  term moved by 2.2e-16 relative on the batch of unit 6.
+- Every setting of a propagation's solve comes from `model.solver`, in place of the
+  literal `max_steps=8192` of the old flow, which is the value of `neuralode.yaml`.
+- The model's Jacobians reach `JacobianMatchingTerm` through an optional field
+  `jacobians` of `Prediction`, which `rollout` fills at the first observed state of
+  each segment when a term declares `needs_jacobians`. A term then stays a pure
+  function of the prediction and the batch (10.12). The orchestrator chose this form.
+- `exact_neighbor_solve`, `Propagation`, `PROPAGATIONS` and `get_propagation` are
+  public. The exact propagation needs an `AbstractDynamicsModel` only.
+- `Loss.check` also raises when the loader's neighbor rollout is shorter than the
+  loss's, and it reports every unmet need in one error. The constructor raises unless
+  a propagation and a neighbor rollout length are given exactly when a term needs
+  neighbors.
+- The bandwidths are tuples built in the YAML (`builtins.tuple`), since the field is
+  static, and each `Loss` carries `_convert_: all`.
+- The logged names are the term names. Nothing in `src` or `scripts` read an old log
+  key by name; the checkpoint metric reads `loss_train` and `loss_validation`.
+- `training/vanilla.py` dropped `args_` from the two loss calls only.
+- The trajectory-term test uses a rotation in two dimensions at times where each turn
+  is 60 degrees. For a general linear field the plan's value does not hold, because
+  the model starts from the shifted point.
+
+**The plan's assumptions.**
+
+- A1 to A3 and A8 are Joon's decisions. The bridge test is A1; A2 is the paired
+  displacement discrepancy above.
+- **A3, the clean scope.** `continuous`, `models`, `data`, `neighborhood` and `losses`
+  are in the `clean` list as directories. While a directory still held a file of the
+  old code, its new files joined one by one (`data` in unit 3, `neighborhood` in unit
+  4), which needed one fix in `tests/conftest.py`. [unconfirmed]
+- **A4, names.** `AbstractVectorField`, `SolverConfig`, `DatasetView`, `NeighborTable`,
+  `SelectionSettings`, `Batch`, `Prediction`, `Loss` and the file names are the
+  plan's. [unconfirmed]
+- **A5.** `solve_ode(field, ts, u0, config)` is the one solve route, and `predict`
+  calls it with the model's `SolverConfig`. [unconfirmed]
+- **A6.** A file without a stored hash gets its hash on load. [unconfirmed]
+- **A7.** The table is an `.npz` of NumPy arrays under a directory named by the cache
+  key, with int32 indices and counts. [unconfirmed]
+
+**Whether the change can be undone.** Each unit is one commit and reverts alone in the
+reverse order of the units. A checkpoint written before the branch does not load after
+it, and a cache written by the old loader is not read.
 
 ## Bugs fixed
 
@@ -186,23 +344,93 @@ the bridge test gives `4 passed`. The identity test uses 8 Lorenz63 trajectories
 **After the review of unit 3.** `tests/test_dataset_identity.py` gives `13 passed`.
 The new test failed when `split_noise_seed` ignored the hash, and passes with it.
 
+**Unit 4** (`c82a258`). `uv run just test dev tests/test_neighbor_selection.py` gives
+`14 passed`. The table equals the result of a KD-tree query followed by the same
+filtering on a small Lorenz63 set. Three planted errors each failed tests: an exclusive
+Theiler window, a loosened inner radius, and `sqrt(5)` for `sqrt(6)`.
+
+**Unit 5** (`98e4751`). `uv run just test dev tests/test_neighbor_cache.py` gives
+`8 passed`; the bridge test gives `4 passed`, with the `selection` blocks as the method
+files write them, under which about 37% of the centers of its 4 × 200 dataset are
+valid. `train_baselines.py` itself was not run, since no data file is in the clone; the
+bridge test copies its wiring except for the cache path.
+
+**Unit 6** (`6585754`). `uv run just test dev tests/test_losses.py` gives `8 passed`.
+On one batch of 8 centers, 8 neighbors and 11 steps, `NeighborhoodMSELoss` at
+`taylor_order` 2, 1 and `None`, each at a neighbor rollout of 11 and of 5, equals its
+`Loss` configuration digit for digit; the efficient class agrees to 2.2e-16.
+
+**Unit 7** (`5a770a9`). `tests/test_losses.py` gives `11 passed`. The `subsavedir` of
+each method file resolves to the same string as before.
+
+**The transition check** (plan, item 7.3), run by the implementer of unit 7 before the
+deletions, with a script that is not committed. The batch has 8 centers, 8 neighbors
+and 11 steps of standardized Lorenz63 (4 trajectories, a step of 0.01), from a
+`SegmentLoader` with an annulus table; all 8 centers are valid. The model is
+`build_neural_ode(3, 64, 3, gelu)` with the solver of `neuralode.yaml`, the true system
+is the standardized Lorenz63, and each neighborhood weight is 100. The largest relative
+difference is 2.17e-16, against the bound of 1e-10.
+
+| Old class and new configuration | Quantity | Old | New | Relative difference |
+|---|---|---|---|---|
+| `MSELoss`, vanilla | total | 0.25637427517752009 | 0.25637427517752015 | 2.17e-16 |
+| `MSELoss`, vanilla | trajectory | 0.25637427517752009 | 0.25637427517752015 | 2.17e-16 |
+| `DySLIMLoss(1, 100)`, dyslim | total | 47.514706687229236 | 47.514706687229236 | 0 |
+| `DySLIMLoss(1, 100)`, dyslim | trajectory | 0.25637427517752015 | 0.25637427517752015 | 0 |
+| `DySLIMLoss(1, 100)`, dyslim | unconditional | 0.00032154745771856904 | 0.00032154745771856904 | 0 |
+| `DySLIMLoss(1, 100)`, dyslim | conditional | 0.47258010864593997 | 0.47258010864593997 | 0 |
+| `JacobianMatchingMSE(1.0)`, Jacobian matching | total | 67.711939761129813 | 67.711939761129813 | 0 |
+| `JacobianMatchingMSE(1.0)`, Jacobian matching | trajectory | 0.25637427517752009 | 0.25637427517752015 | 2.17e-16 |
+| `JacobianMatchingMSE(1.0)`, Jacobian matching | jacobian_matching | 67.455565485952292 | 67.455565485952292 | 0 |
+| `NeighborhoodMSELoss(taylor_order=2)`, `second_order` | total | 169.12570976405198 | 169.12570976405198 | 0 |
+| `NeighborhoodMSELoss(taylor_order=2)`, `second_order` | trajectory | 0.25637427517752015 | 0.25637427517752015 | 0 |
+| `NeighborhoodMSELoss(taylor_order=2)`, `second_order` | neighborhood | 1.6886933548887448 | 1.6886933548887448 | 0 |
+| `NeighborhoodMSELoss(taylor_order=1)`, `first_order` | total | 169.12699716578607 | 169.12699716578607 | 0 |
+| `NeighborhoodMSELoss(taylor_order=1)`, `first_order` | trajectory | 0.25637427517752015 | 0.25637427517752015 | 0 |
+| `NeighborhoodMSELoss(taylor_order=1)`, `first_order` | neighborhood | 1.6887062289060855 | 1.6887062289060855 | 0 |
+| `NeighborhoodMSELoss(taylor_order=None)`, `exact` | total | 169.12563790778148 | 169.12563790778148 | 0 |
+| `NeighborhoodMSELoss(taylor_order=None)`, `exact` | trajectory | 0.25637427517752015 | 0.25637427517752015 | 0 |
+| `NeighborhoodMSELoss(taylor_order=None)`, `exact` | neighborhood | 1.6886926363260397 | 1.6886926363260397 | 0 |
+| `EfficientNeighborhoodMSELoss`, efficient_neighborhood | total | 169.11121926434325 | 169.11121926434325 | 0 |
+| `EfficientNeighborhoodMSELoss`, efficient_neighborhood | trajectory | 0.24188377546877843 | 0.24188377546877843 | 0 |
+| `EfficientNeighborhoodMSELoss`, efficient_neighborhood | neighborhood | 1.6886933548887448 | 1.6886933548887448 | 0 |
+
+**The full tier,** run once at `5a770a9` on 2026-12-01: `uv run just test` gives
+`66 passed`, `uv run just test-slow` gives `4 passed`, and `uv run just check` exits 0.
+The loss histories that `prune-and-fold` recorded in
+[`verification.md`](../verification.md) are not compared, because the batch stream
+changed (plan, section 7).
+
 ## Open issues
 
-- `analysis/lyapunov.py:199` has a default `key=jax.random.PRNGKey(0)` and
-  `data/utils.py:20` a default `seed: int = 0`, both against R12. Unit 1 did not cover
-  them; `data/utils.py` is in the scope of unit 3, and `analysis/lyapunov.py` is out of
-  the scope of this branch.
-
+- **The cache key leaves out the PRNG key.** Under the strategy `annulus` the stored
+  subset depends on the key, and the cache key of decision 10.9 does not. A run with
+  another model seed reads the table that the first seed built. Joon decides whether
+  the table is a property of the dataset view, drawn with a key derived from it, or
+  whether the seed joins the cache key.
+- **The exact neighbor solve under the second-order propagation.** The efficient method
+  still solves each neighbor twice, once in the variational equations and once exactly
+  (finding F9). Only the propagation `exact` shares the solve.
+- **The second-order noise estimate reads high on smooth data.** On the Lorenz63
+  fixture of unit 4, at a step of 0.01 and a true level of 0.01, it gives 0.0105 and
+  the third-order estimate 0.0098. Whether this is a finding is Joon's call.
+- **The time to build a table.** One run of unit 4 took 15 s for 10,000 points in 54
+  dimensions on a CPU, which scales to about 6 minutes for 50,000 points. It was not
+  timed on a GPU or on the stored data.
+- **`train_baselines.py` was not run** against stored data on this branch; the clone
+  has none. The bridge test covers its wiring except for the cache path.
+- **`analysis/lyapunov.py:199`** has a default `key=jax.random.PRNGKey(0)`, against
+  R12. The file is outside the scope of the branch.
 - **Sampling intervals.** `docs/datasets/lorenz63.md` § 5 notes that each split
   estimates its own period, so the three files may differ in sampling interval, and
   that the analysis configurations read `./data/lorenz63_large*.hdf5`, whose origin
   the repository does not record. Neither is a finding yet.
-- **Resume note, 2026-12-01.** Units 0 to 3 are on the branch (`97c5d72`, `e4d20ca`,
-  `92cd25a`, `aaafe4b`, each followed by a commit of this document). The orchestrator
-  stopped for Joon's review after unit 3, as section 9 of the plan says. Next is unit
-  4. Its brief should carry: the forced-edit rule for method-core files, the two ty
-  limits of unit 1, file entries for the clean scope while `neighborhood.py` lives,
-  and the dataset as a frozen dataclass of NumPy arrays.
+- **Two bibliography entries** (Schreiber 1993, Diks 1996) carry titles and page
+  numbers that the orchestrator wrote from memory; the DOIs are the reading list's.
+- **The annulus against the nearest strategy** is decided by the exit check of the
+  branch `runner` (decision 10.5); both are in the code until then.
+- **The notebooks** import names that this branch deleted, as they already imported
+  the old package names; they run at the tag `iclr2027-submission`.
 
 ## Review notes
 
@@ -210,13 +438,13 @@ The new test failed when `split_noise_seed` ignored the hash, and passes with it
 
 | Change | Thoughts | Modifications |
 |---|---|---|
-| `docs/changes/2026-12-01-contracts.md` — this document, opened in unit 0. Unit 3: its rows. | | |
-| `docs/plans/2026-12-01-contracts.md` — the handoff, saved from the Project verbatim; its frontmatter status is `planned`. | | |
-| `docs/roadmap.md` — the sections from *Branch 2* down to *Done* replaced by the agreed text: `prune-and-fold` merged, `contracts` current, the branches `runner` and `baselines`, the experiment stages and gates, and the open topics. | | |
-| `docs/glossary.md` — the neighborhood discrepancy widened to the general quantity, and fourteen rows added, as agreed in the Project document `claude/roadmap-and-glossary-contracts-2026-11-30.md`. | | |
+| `docs/changes/2026-12-01-contracts.md` — this document, opened in unit 0. Unit 3: its rows. Unit 8: completed, status `landed`. | | |
+| `docs/plans/2026-12-01-contracts.md` — the handoff, saved from the Project verbatim; its frontmatter status is `planned`. Unit 8: status `executed`. | | |
+| `docs/roadmap.md` — the sections from *Branch 2* down to *Done* replaced by the agreed text: `prune-and-fold` merged, `contracts` current, the branches `runner` and `baselines`, the experiment stages and gates, and the open topics. Unit 8: units 0 to 7 appended to the Done ledger. | | |
+| `docs/glossary.md` — the neighborhood discrepancy widened to the general quantity, and fourteen rows added, as agreed in the Project document `claude/roadmap-and-glossary-contracts-2026-11-30.md`. Unit 8: every code name points at the code of this branch; the introduction says who confirmed the terms; the definition of the neighbor names the neighbor table in place of the adjacency matrix. | | |
 | `docs/changes/2026-11-30-prune-and-fold.md` — status `merged`. | | |
-| `docs/index.md` — the plan and the change document of `contracts` listed; the change document of `prune-and-fold` shown as `merged`. Unit 3: `datasets/lorenz63.md` listed under *Dataset records*. | | |
-| `docs/architecture.md` — `FitzhughNagumo`, `preprocessing.py` and `notebooks/isochrons/` removed from the module map. Unit 6: `losses/` named in the module map, which the docs check requires of a new package directory; the full map follows in unit 8. | | |
+| `docs/index.md` — the plan and the change document of `contracts` listed; the change document of `prune-and-fold` shown as `merged`. Unit 3: `datasets/lorenz63.md` listed under *Dataset records*. Unit 8: ADR-0002 to ADR-0005 listed, this document `landed`, the plan `executed`, rules R1 to R12. | | |
+| `docs/architecture.md` — `FitzhughNagumo`, `preprocessing.py` and `notebooks/isochrons/` removed from the module map. Unit 6: `losses/` named in the module map, which the docs check requires of a new package directory; the full map follows in unit 8. Unit 8: the module map, the method core and the data flow as of this branch. | | |
 | `notebooks/isochrons/` — deleted (unit 0, Joon's decision of 2026-11-30). | | |
 | `src/neighborwatch/continuous/fitzhugh.py` — deleted (unit 0); nothing imported it. | | |
 | `src/neighborwatch/preprocessing.py` — deleted (unit 0); nothing imported it. | | |
@@ -283,3 +511,12 @@ The new test failed when `split_noise_seed` ignored the hash, and passes with it
 | `src/neighborwatch/training/vanilla.py` — unit 7: `make_step_fn` takes a `Loss`, and its three loss calls are `loss(model, batch)` without `args_`, which `metric_fn` still receives. | | |
 | `scripts/training/configs/method/vanilla.yaml` — unit 7: `loss_fn` targets `Loss` with the one term `trajectory` at weight 1.0. | | |
 | `scripts/training/configs/method/dyslim.yaml` — unit 7: `loss_fn` targets `Loss` with the terms `trajectory`, `unconditional` and `conditional` at weights 1.0, 1 and 100, the two regularizations at the bandwidths `(0.2, 0.5, 0.9, 1.3)`, the default of `maximum_mean_discrepancy` that `DySLIMLoss` used; `subsavedir` reads the weights from `default_weights` and resolves to the same string. | | |
+| `docs/decisions/0002-model-contract.md` — unit 8: ADR-0002, three model rungs over one vector-field base class. | | |
+| `docs/decisions/0003-dataset-identity.md` — unit 8: ADR-0003, a clean dataset with a content hash, and a view. | | |
+| `docs/decisions/0004-neighbor-table.md` — unit 8: ADR-0004, neighbor selection into a cached, fixed-shape table. | | |
+| `docs/decisions/0005-loss-of-terms.md` — unit 8: ADR-0005, a loss is named weighted terms over one shared prediction. | | |
+| `docs/coding-standards.md` — unit 8: the new wording of R1, rules R10 to R12, and the clean scope after this branch. | | |
+| `docs/findings.md` — unit 8: rows F13 to F16, each unconfirmed, and a dated line on what the branch changed behind F6 to F10. | | |
+| `docs/papers/watch-your-neighbors.md` — unit 8: the evidence cells of D2 to D4 name the code of this branch beside the old lines. | | |
+| `CLAUDE.md` — unit 8: R1 names `neighborhood/` and `losses/`, and the other rules are R2 to R12. | | |
+| `.claude/agents/implementer.md` — unit 8: the method core is named as `neighborhood/` and `losses/`. | | |

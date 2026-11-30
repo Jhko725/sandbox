@@ -18,7 +18,7 @@ frontmatter every document opens with and what its status means are in
 | [`architecture.md`](architecture.md) | architecture | current | the module map, the method core and the data flow of a training run |
 | [`roadmap.md`](roadmap.md) | roadmap | current | the single current plan, branch by branch, with the Done ledger |
 | [`glossary.md`](glossary.md) | glossary | current | the one name, symbol and code name of every quantity of the method |
-| [`coding-standards.md`](coding-standards.md) | reference | current | the tiers, the scope, rules R1 to R9, the containers, the checks, and the deliberate exceptions |
+| [`coding-standards.md`](coding-standards.md) | reference | current | the tiers, the scope, rules R1 to R12, the containers, the checks, and the deliberate exceptions |
 | [`document-conventions.md`](document-conventions.md) | reference | current | what each type of document is for, the form it takes, and the checks |
 | [`references.md`](references.md) | reference | current | the bibliography, generated from `references.bib` |
 
@@ -40,6 +40,10 @@ None yet.
 | ADR | Status | Decision |
 |---|---|---|
 | [`0001`](decisions/0001-package-layout.md) | accepted | one package, `neighborwatch`, under `src/`; the subpackage names of the three workspace packages are kept |
+| [`0002`](decisions/0002-model-contract.md) | accepted | three model rungs over one vector-field base class; prediction from a context; one route to a Jacobian; one static `SolverConfig` |
+| [`0003`](decisions/0003-dataset-identity.md) | accepted | a clean dataset with a content hash, and a view with the trajectory count, the noise level, the noise seed and the coordinates |
+| [`0004`](decisions/0004-neighbor-table.md) | accepted | neighbor selection into a fixed-shape table, cached under a key of its inputs; one loader and one batch record |
+| [`0005`](decisions/0005-loss-of-terms.md) | accepted | a loss is named weighted terms over one shared prediction; the neighbor propagation is chosen apart from the discrepancy |
 
 ### Superseded
 
@@ -55,14 +59,14 @@ None yet.
 |---|---|---|
 | `conventions` | [`2026-11-30-conventions.md`](changes/2026-11-30-conventions.md) | merged |
 | `prune-and-fold` | [`2026-11-30-prune-and-fold.md`](changes/2026-11-30-prune-and-fold.md) | merged |
-| `contracts` | [`2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) | in-progress |
+| `contracts` | [`2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) | landed |
 
 ## Plans (`plans/`)
 
 | Branch | Document | Status | What it plans |
 |---|---|---|---|
 | `conventions`, `prune-and-fold` | [`2026-11-30-conventions.md`](plans/2026-11-30-conventions.md) | executed | the conventions of UniversalForceReconstruction, then the deletions and the fold into `neighborwatch` |
-| `contracts` | [`2026-12-01-contracts.md`](plans/2026-12-01-contracts.md) | planned | one model interface, one dataset identity, one neighbor table and one way to compose a loss |
+| `contracts` | [`2026-12-01-contracts.md`](plans/2026-12-01-contracts.md) | executed | one model interface, one dataset identity, one neighbor table and one way to compose a loss |
 
 ## Paper records (`papers/`)
 
