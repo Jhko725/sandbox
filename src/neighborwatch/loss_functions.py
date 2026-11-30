@@ -44,7 +44,7 @@ class MSELoss(AbstractDynamicsLoss):
 
         @eqx.filter_vmap
         def _mse(t_data_: Float[Array, " time"], u_data_):
-            u_pred = model.solve(t_data_, u_data_[0], args, **kwargs)
+            u_pred = model.predict(t_data_[:1], u_data_[:1], t_data_)
             return jnp.mean((u_pred - u_data_) ** 2)
 
         mse_batch = _mse(t_data, u_data)
@@ -78,7 +78,7 @@ class JacobianMatchingMSE(AbstractDynamicsLoss):
 
         @eqx.filter_vmap
         def _mse(t_data_: Float[Array, " time"], u_data_):
-            u_pred = model.solve(t_data_, u_data_[0], args, **kwargs)
+            u_pred = model.predict(t_data_[:1], u_data_[:1], t_data_)
             return jnp.mean((u_pred - u_data_) ** 2)
 
         @eqx.filter_vmap
@@ -116,7 +116,7 @@ class DySLIMLoss(AbstractDynamicsLoss):
         def _solve(
             ts: Float[Array, " time"], u0: Float[Array, " dim"]
         ) -> Float[Array, "time dim"]:
-            return model.solve(ts, u0, args, **kwargs)
+            return model.predict(ts[:1], u0[None], ts)
 
         u_pred: Float[Array, "batch time dim"] = _solve(t_data, u_data[:, 0])
 

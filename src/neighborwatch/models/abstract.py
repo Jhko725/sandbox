@@ -1,78 +1,119 @@
+"""The model contract: three rungs, each adding one capability to the one below."""
+
 import abc
-from typing import Any
 
 import equinox as eqx
-import jax
-from jaxtyping import Array, Float, PyTree
+import jax.numpy as jnp
+from jaxtyping import Array, Float
 
-from ..custom_types import FloatScalar
-from ..utils.array import append_to_front
-
-
-ModelState = PyTree[Float[Array, "*dims"], " T"]
-StackedModelState = PyTree[Float[Array, " time *dims"], " T"]
-LatentState = PyTree[Float[Array, "*dims_latent"], " T"]
-StackedLatentState = PyTree[Float[Array, " time *dims_latent"], " T"]
+from neighborwatch.analysis.jacobian import jacobian
+from neighborwatch.continuous import AbstractVectorField, solve_ode, SolverConfig
 
 
 class AbstractDynamicsModel(eqx.Module, strict=True):
-    """
-    Abstract base class for all neural network models that aim to model time-series
-    data from (partial) observations of a dynamical system.
+    """A model of a dynamical system that predicts a trajectory from a context.
+
+    A context is the stretch of observed states that a prediction starts from: its
+    times `ts_context` and its states `context`. A model reads at most its last
+    `context_length` rows.
+
+    **Fields:**
+
+    - `dim`: the number of components of a state.
+    - `context_length`: the number of context rows that a prediction reads.
     """
 
+    dim: eqx.AbstractVar[int]
+    context_length: eqx.AbstractVar[int]
+
     @abc.abstractmethod
-    def step(
+    def predict(
         self,
-        t0: FloatScalar,
-        t1: FloatScalar,
-        u0: ModelState,
-        args: Any = None,
-        **kwargs: Any,
-    ) -> ModelState:
-        """
-        Given the model state u0 at time t0, generate the model state at some time
-        t1>t0.
+        ts_context: Float[Array, " context"],
+        context: Float[Array, "context dim"],
+        ts_target: Float[Array, " target"],
+    ) -> Float[Array, "target dim"]:
+        """The predicted states at the times `ts_target`, from the context.
+
+        **Arguments:**
+
+        - `ts_context`: the times of the context, increasing.
+        - `context`: the observed state at each time of `ts_context`.
+        - `ts_target`: the times to predict at, increasing, none before
+          `ts_context[-1]`.
+
+        **Returns:**
+
+        The predicted state at each time of `ts_target`.
         """
         ...
 
-    def solve(
+
+class AbstractJacobianModel(AbstractDynamicsModel, strict=True):
+    """A model that also gives the Jacobian of its dynamics at a state."""
+
+    @abc.abstractmethod
+    def jacobian(self, u: Float[Array, " dim"]) -> Float[Array, "dim dim"]:
+        """The Jacobian of the model's dynamics at the state `u`.
+
+        **Arguments:**
+
+        - `u`: the state.
+
+        **Returns:**
+
+        The matrix of partial derivatives, row `i` for component `i` of the dynamics.
+        """
+        ...
+
+
+class AbstractVectorFieldModel(AbstractJacobianModel, AbstractVectorField, strict=True):
+    """A model whose dynamics are an autonomous vector field, solved with `solver`.
+
+    The state at the last context time determines the future, so `predict` solves the
+    field from the last context row, and `jacobian` differentiates `vector_field`.
+
+    **Fields:**
+
+    - `solver`: the settings of every solve of the field.
+    """
+
+    solver: eqx.AbstractVar[SolverConfig]
+
+    def jacobian(self, u: Float[Array, " dim"]) -> Float[Array, "dim dim"]:
+        """The Jacobian of `vector_field` at the state `u`, by differentiation.
+
+        **Arguments:**
+
+        - `u`: the state.
+
+        **Returns:**
+
+        The matrix of partial derivatives of the vector field.
+        """
+        return jacobian(self, u)
+
+    def predict(
         self,
-        ts: Float[Array, " time"],
-        u0: ModelState,
-        args: Any = None,
-        **kwargs: Any,
-    ) -> StackedModelState:
+        ts_context: Float[Array, " context"],
+        context: Float[Array, "context dim"],
+        ts_target: Float[Array, " target"],
+    ) -> Float[Array, "target dim"]:
+        """The field solved from the last context row, at the times `ts_target`.
+
+        One `solve_ode` runs from `ts_context[-1]` through every time of `ts_target`;
+        the rows of the context before the last are not read.
+
+        **Arguments:**
+
+        - `ts_context`: the times of the context, increasing.
+        - `context`: the observed state at each time of `ts_context`.
+        - `ts_target`: the times to predict at, increasing, none before
+          `ts_context[-1]`.
+
+        **Returns:**
+
+        The state of the solution at each time of `ts_target`.
         """
-        Given an array of time points ts, generate the corresponding trajectory of the
-        model dynamics us.
-
-        Implicitly, the time points ts are assumed to be monotonically increasing.
-        However, this constraint is not enforced, and depending on the model, one could
-        make it output predictions for other kinds of ts, such as
-        monotonically decreasing.
-
-        The default implementation produces ts by `jax.lax.scan`-ing `self.step` over
-        ts.
-        Depending on the model, one can override the method in the subclass to provide
-        a more efficient implementation.
-        This is done, for example, for the neural ode model in `models/neuralode.py`.
-        """
-
-        def _step(
-            carry: tuple[ModelState, FloatScalar], t1: FloatScalar
-        ) -> tuple[tuple[ModelState, FloatScalar], ModelState]:
-            """
-            Inner function wrapping `self.step` to satisfy the semantics of
-            `jax.lax.scan`.
-            """
-            u0_, t0 = carry
-            u1 = self.step(t0, t1, u0_, args, **kwargs)
-            carry_new = (u1, t1)
-            return carry_new, u1
-
-        carry_init = (u0, ts[0])
-        us_: PyTree[Float[Array, " time-1 *dims"], " T"] = jax.lax.scan(
-            _step, carry_init, ts[1:]
-        )[1]
-        return jax.tree.map(append_to_front, u0, us_)
+        ts = jnp.concatenate((ts_context[-1:], ts_target))
+        return solve_ode(self, ts, context[-1], self.solver)[1:]

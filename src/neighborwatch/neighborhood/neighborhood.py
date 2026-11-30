@@ -13,7 +13,7 @@ import scipy.spatial as scspatial
 from einops import rearrange
 from jaxtyping import Array, Bool, Float, Int, PRNGKeyArray, PyTree
 
-from neighborwatch.continuous.vector_field import ode_term, SolverConfig
+from neighborwatch.continuous.vector_field import ode_term
 from neighborwatch.metrics.measure_distances import maximum_mean_discrepancy
 
 from ..custom_types import FloatScalar, IntScalarLike
@@ -220,22 +220,6 @@ class NeuralNeighborhoodFlow(eqx.Module):
         elif self.order > 2:
             raise ValueError("Currently, the maximum supported order is 2")
 
-    @property
-    def solver(self) -> dfx.AbstractSolver:
-        return self.ode.solver
-
-    @property
-    def dt0(self) -> float | None:
-        return self.ode.dt0
-
-    @property
-    def atol(self) -> float | None:
-        return self.ode.atol
-
-    @property
-    def rtol(self) -> float | None:
-        return self.ode.rtol
-
     def vector_field(
         self, u: tuple[Float[Array, " dim"], Float[Array, " neighbors dim"]]
     ):
@@ -275,15 +259,14 @@ class NeuralNeighborhoodFlow(eqx.Module):
         args=None,
         **kwargs,
     ) -> tuple[Float[Array, " time dim"], Float[Array, " time neighbors dim"]]:
-        stepsize_controller = SolverConfig(
-            solver=self.solver, dt0=self.dt0, rtol=self.rtol, atol=self.atol
-        ).stepsize_controller(ts)
+        config = self.ode.solver
+        stepsize_controller = config.stepsize_controller(ts)
         sol = dfx.diffeqsolve(
             ode_term(self.vector_field),
-            self.solver,
+            config.solver,
             ts[0],
             ts[-1],
-            self.dt0,
+            config.dt0,
             u0,
             args,
             saveat=dfx.SaveAt(ts=ts),
@@ -315,7 +298,7 @@ class NeighborhoodMSELoss(AbstractDynamicsLoss):
             u0_total = jnp.concatenate((u0.reshape(1, -1), u_neigh0), axis=0)
 
             def _solve(u_):
-                return model.solve(t, u_, args, max_steps=32768, **kwargs)
+                return model.predict(t[:1], u_[None], t)
 
             u_total = eqx.filter_vmap(_solve, out_axes=1)(u0_total)
             return u_total[:, 0], u_total[:, 1:]
@@ -360,9 +343,9 @@ class NeighborhoodMSELoss(AbstractDynamicsLoss):
         # If solving for center trajectories for longer time, additionally solve and
         # concatenate
         if segment_length > self.neighbor_traj_length:
-            u_pred_rest = eqx.filter_vmap(partial(model.solve, args=args, **kwargs))(
-                t_data[:, self.neighbor_traj_length - 1 :], u_pred[:, -1]
-            )
+            u_pred_rest = eqx.filter_vmap(
+                lambda t_, u0_: model.predict(t_[:1], u0_[None], t_)
+            )(t_data[:, self.neighbor_traj_length - 1 :], u_pred[:, -1])
             u_pred = jnp.concatenate((u_pred, u_pred_rest[:, 1:]), axis=1)
 
         # MSE loss for the trajectory
@@ -431,7 +414,7 @@ class EfficientNeighborhoodMSELoss(NeighborhoodMSELoss):
         )
         u_nn_data_ = rearrange(u_nn_data, "b t n d -> (b n) t d")
         u_pred_rest = eqx.filter_vmap(
-            partial(model.solve, args=args, **kwargs),
+            lambda t_, u0_: model.predict(t_[:1], u0_[None], t_),
             in_axes=(None, 0),
         )(t_data[0, : self.neighbor_traj_length], u_nn_data_[:, 0])
         # If solving for center trajectories for longer time, additionally solve and

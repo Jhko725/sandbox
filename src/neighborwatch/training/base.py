@@ -75,7 +75,7 @@ class BaseTrainer(ABC):
                     n=1,
                 )
             ),
-            metadata=config["model"],
+            metadata=None if config is None else config["model"],
         )
 
         with self.logger as logger:

@@ -25,4 +25,12 @@ TOL: dict[str, float] = {
 SOLVER: dict[str, SolverConfig] = {
     # An adaptive solve well below TOL["linear_solve"], with no bound on the steps.
     "tight": SolverConfig(rtol=1e-12, atol=1e-12, max_steps=None),
+    # An adaptive solve whose bound on the steps ends a solve through a finite-time
+    # blow-up, which raises.
+    "bounded": SolverConfig(rtol=1e-8, atol=1e-8, max_steps=4096, throw=True),
+    # The tolerances of scripts/data_generation/configs/system/lorenz63.yaml, for the
+    # small datasets that the tests generate, with no bound on the steps of a burn-in.
+    "data": SolverConfig(rtol=1e-8, atol=1e-10, max_steps=None),
+    # As "bounded", but a failed solve returns non-finite states instead of raising.
+    "bounded_no_throw": SolverConfig(rtol=1e-8, atol=1e-8, max_steps=4096, throw=False),
 }

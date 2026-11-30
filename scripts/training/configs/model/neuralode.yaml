@@ -1,14 +1,18 @@
 defaults:
   - base
 
-_target_: neighborwatch.models.NeuralODE
+_target_: neighborwatch.models.build_neural_ode
 width: 64
 depth: 3
 activation:
   _target_: hydra.utils.get_method
   path: jax.nn.gelu
 solver:
-  _target_: diffrax.Tsit5
-rtol: 1e-4
-atol: 1e-6
-dt0: null
+  _target_: neighborwatch.continuous.SolverConfig
+  solver:
+    _target_: diffrax.Tsit5
+  dt0: null
+  rtol: 1e-4
+  atol: 1e-6
+  max_steps: 4096
+  throw: true
