@@ -57,10 +57,11 @@ settings of `scripts/data_generation/configs/system/lorenz63.yaml` and
 The files hold clean trajectories; noise is added at training time. Training reads
 `noise_std_relative: 0.0` and `noise_seed: 0` from
 `scripts/training/configs/data/base.yaml` **[code]**. `load_view` adds noise of
-standard deviation `noise_std_relative` to each standardized coordinate, drawn with
-`noise_seed`, and `apply_view` adds noise with the same level and seed to the
-validation file (`src/neighborwatch/data/identity.py`, `train_baselines.py`)
-**[code]**.
+standard deviation `noise_std_relative` to each standardized coordinate, and
+`apply_view` adds noise of the same level to the validation file. The seed of a
+split's noise is `noise_seed` joined with the content hash of the split's clean file
+(`split_noise_seed`), so the two splits get different noise
+(`src/neighborwatch/data/identity.py`, `train_baselines.py`) **[code]**.
 
 ## 3. Files
 

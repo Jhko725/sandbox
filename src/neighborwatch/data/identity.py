@@ -67,6 +67,26 @@ class ViewedSplit:
     noisy: TimeSeriesDataset
 
 
+def split_noise_seed(noise_seed: int, content_hash: str) -> tuple[int, int]:
+    """The seed of the noise of one split under a view.
+
+    It joins the view's noise seed with the content hash of the split's clean file, so
+    that two splits of one view get different noise even when their arrays have the
+    same shape, and one split gets the same noise in every run.
+
+    **Arguments:**
+
+    - `noise_seed`: the noise seed of the view.
+    - `content_hash`: the content hash of the split's clean file, as hexadecimal.
+
+    **Returns:**
+
+    The noise seed and the first 64 bits of the hash, as the entropy of NumPy's
+    default generator.
+    """
+    return noise_seed, int(content_hash[:16], 16)
+
+
 def load_view(
     train_path: str | Path,
     *,
@@ -86,7 +106,8 @@ def load_view(
     - `num_trajectories`: how many of its trajectories to use, or `None` for all.
     - `noise_level`: the standard deviation of the noise in the standardized
         coordinates.
-    - `noise_seed`: the seed of the noise.
+    - `noise_seed`: the noise seed of the view; `split_noise_seed` joins it with the
+        content hash of the file.
 
     **Returns:**
 
@@ -112,15 +133,17 @@ def load_view(
         coordinates=Coordinates.of(used),
     )
     standardized = used.standardize(view.coordinates)
-    return standardized.add_noise(noise_level, seed=noise_seed), view
+    seed = split_noise_seed(noise_seed, clean.content_hash)
+    return standardized.add_noise(noise_level, seed=seed), view
 
 
 def apply_view(path: str | Path, view: DatasetView) -> ViewedSplit:
     """Every trajectory of another split, in the coordinates of `view` and with its
     noise.
 
-    The noise has the standard deviation `view.noise_level` in every coordinate and is
-    drawn with `view.noise_seed`, as in `load_view`.
+    The noise has the standard deviation `view.noise_level` in every coordinate. Its
+    seed is `split_noise_seed` of `view.noise_seed` and the content hash of the file,
+    so the noise of this split differs from the noise of the training set.
 
     **Arguments:**
 
@@ -131,6 +154,8 @@ def apply_view(path: str | Path, view: DatasetView) -> ViewedSplit:
 
     The split, clean and noisy.
     """
-    clean = TimeSeriesDataset.from_hdf5(path).standardize(view.coordinates)
-    noisy = clean.add_noise(view.noise_level, seed=view.noise_seed)
+    file = TimeSeriesDataset.from_hdf5(path)
+    clean = file.standardize(view.coordinates)
+    seed = split_noise_seed(view.noise_seed, file.content_hash)
+    noisy = clean.add_noise(view.noise_level, seed=seed)
     return ViewedSplit(clean=clean, noisy=noisy)

@@ -1,6 +1,7 @@
 """The trajectories of one dataset, their content hash and their coordinates."""
 
 import hashlib
+from collections.abc import Sequence
 from copy import replace
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -137,7 +138,10 @@ class TimeSeriesDataset:
         )
 
     def add_noise(
-        self, noise_std: float | Float[np.ndarray, " dim"], *, seed: int
+        self,
+        noise_std: float | Float[np.ndarray, " dim"],
+        *,
+        seed: int | Sequence[int],
     ) -> "TimeSeriesDataset":
         """The dataset with independent Gaussian noise added to every state.
 
@@ -145,9 +149,10 @@ class TimeSeriesDataset:
 
         - `noise_std`: the standard deviation of the noise, one for all coordinates or
             one per coordinate, in the coordinates of `u`.
-        - `seed`: the seed of NumPy's default generator, which draws the noise of the
-            whole array in C order; the noise of the first `n` trajectories is then the
-            same for every number of trajectories after them.
+        - `seed`: the seed of NumPy's default generator, one integer or several. The
+            generator draws the noise of the whole array in C order; the noise of the
+            first `n` trajectories is then the same for every number of trajectories
+            after them.
 
         **Returns:**
 

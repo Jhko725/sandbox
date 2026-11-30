@@ -14,5 +14,5 @@ solver:
   dt0: null
   rtol: 1e-4
   atol: 1e-6
-  max_steps: 4096
+  max_steps: 8192
   throw: true

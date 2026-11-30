@@ -93,6 +93,28 @@ def test_noisy_training_set_has_variance_one_plus_noise(
     assert np.all(np.abs(variance - (1 + p**2)) <= bound), (variance, bound)
 
 
+def test_two_splits_of_one_view_get_different_noise(
+    clean: TimeSeriesDataset, train_path: Path, tmp_path: Path
+):
+    """A second file of the same shape gets noise that differs from the training
+    noise under the same view, and the same noise when the view is applied again."""
+    # The last trajectory first: another clean array of the same shape.
+    other_clean = replace(clean, t=clean.t[::-1].copy(), u=clean.u[::-1].copy())
+    other_path = tmp_path / "lorenz63_validation.hdf5"
+    write_hdf5(other_clean, other_path, stored_hash=other_clean.content_hash)
+    train, view = load_view(
+        train_path, num_trajectories=None, noise_level=0.1, noise_seed=0
+    )
+    train_noise = train.u - apply_view(train_path, view).clean.u
+
+    split = apply_view(other_path, view)
+    again = apply_view(other_path, view)
+
+    assert split.noisy.u.shape == train.u.shape
+    assert not np.allclose(split.noisy.u - split.clean.u, train_noise)
+    np.testing.assert_array_equal(again.noisy.u, split.noisy.u)
+
+
 @given(seed=_SEEDS, other_seed=_SEEDS)
 def test_noise_is_fixed_by_its_seed(train_path: Path, seed: int, other_seed: int):
     """The same seed draws the same noise, another seed other noise, and the clean

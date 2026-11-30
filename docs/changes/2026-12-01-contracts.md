@@ -91,15 +91,14 @@ nothing else in the two files changed:
 properties and reads `self.ode.solver`. Every call dropped the `args` and `**kwargs`
 that it forwarded, since `predict` takes neither.
 
-**Unit 2, one behavior that changed. [unconfirmed]** A prediction uses the model's own
-`SolverConfig`, so two explicit step bounds are gone. The exact neighbor solve of
+**Unit 2, one behavior that changed.** A prediction uses the model's own
+`SolverConfig`, so two explicit step bounds are gone: the exact neighbor solve of
 `NeighborhoodMSELoss.propagate_neighborhood` passed `max_steps=32768`, and
-`misc.solve_batch` passed `max_steps=None`; both now have the model's bound, 4096 in
-`neuralode.yaml`. A converged solve gives the same values; a solve that needs more
-steps raises where it used to finish. No method file selects the exact neighbor solve.
-`NeuralNeighborhoodFlow.solve` keeps the caller's `max_steps=8192` until unit 6. Joon
-decides whether the exact neighbor solve keeps a larger bound, by `max_steps` in
-`neuralode.yaml` or by a second `SolverConfig`.
+`misc.solve_batch` passed `max_steps=None`. Joon set the model's bound to 8192 in
+`neuralode.yaml` on 2026-12-01, the value that `NeuralNeighborhoodFlow.solve` already
+used. A converged solve gives the same values; a solve that needs more steps raises
+where it used to finish. Rejected: a second `SolverConfig` for the exact neighbor
+solve.
 
 **Unit 2, decisions taken in the unit. [unconfirmed]**
 
@@ -140,6 +139,14 @@ decides whether the exact neighbor solve keeps a larger bound, by `max_steps` in
 - `tests/conftest.py`: the jaxtyping hook strips `.py` from a file entry of the clean
   list. Without it a file entry was never instrumented.
 
+**The noise of a split (after the review of unit 3).** Unit 3 drew the noise of every
+split with the view's noise seed alone, so a validation file of the shape of the
+training file got the same noise array. Joon decided on 2026-12-01 that validation
+noise differs from training noise. `split_noise_seed` joins the noise seed with the
+first 64 bits of the content hash of the split's clean file, and both `load_view` and
+`apply_view` draw with it. The hash is the whole file's, so the noise of the first `n`
+trajectories is still the same for every trajectory count.
+
 **The clean scope during the branch (A3). [unconfirmed]** `continuous` joined in unit
 1. A directory that still holds a file of the old code joins file by file, and as a
 directory in the unit that deletes the old file.
@@ -172,6 +179,9 @@ the run settings of the test.
 the bridge test gives `4 passed`. The identity test uses 8 Lorenz63 trajectories of
 2000 points, the size at which its 5-sigma bound detects noise 1.5 times too large.
 
+**After the review of unit 3.** `tests/test_dataset_identity.py` gives `13 passed`.
+The new test failed when `split_noise_seed` ignored the hash, and passes with it.
+
 ## Open issues
 
 - `analysis/lyapunov.py:199` has a default `key=jax.random.PRNGKey(0)` and
@@ -179,15 +189,12 @@ the bridge test gives `4 passed`. The identity test uses 8 Lorenz63 trajectories
   them; `data/utils.py` is in the scope of unit 3, and `analysis/lyapunov.py` is out of
   the scope of this branch.
 
-- **The noise of two splits is the same array.** `apply_view` draws with
-  `view.noise_seed` unchanged, and the validation file has the shape of the training
-  file, so both splits get the same noise array. The analysis scripts already did so
-  between training and test. One fix is to derive each split's seed from the noise seed
-  and the split's clean content hash. Joon decides.
 - **Sampling intervals.** `docs/datasets/lorenz63.md` § 5 notes that each split
   estimates its own period, so the three files may differ in sampling interval, and
   that the analysis configurations read `./data/lorenz63_large*.hdf5`, whose origin
   the repository does not record. Neither is a finding yet.
+- **The key of `build_neural_ode`** is an integer seed while `build_mlp` takes a PRNG
+  key. Joon wants one type throughout; the form is under discussion.
 - **Resume note, 2026-12-01.** Units 0 to 3 are on the branch (`97c5d72`, `e4d20ca`,
   `92cd25a`, `aaafe4b`, each followed by a commit of this document). The orchestrator
   stopped for Joon's review after unit 3, as section 9 of the plan says. Next is unit
@@ -239,16 +246,16 @@ the bridge test gives `4 passed`. The identity test uses 8 Lorenz63 trajectories
 | `src/neighborwatch/models/build.py` — new, unit 2: `build_mlp(dim, width, depth, activation, *, key)`, the MLP that `NeuralODE` used to build, and `build_neural_ode(..., solver, *, key)`, whose `key` is the integer seed that the Hydra configurations and run names carry; neither has a default key (R12). | | |
 | `src/neighborwatch/models/__init__.py` — unit 2: exports the three rungs and the two builders; module docstring. | | |
 | `src/neighborwatch/training/base.py` — unit 2: the checkpoint metadata is `None` when `train` gets no `config`, in place of failing on `config["model"]`. | | |
-| `scripts/training/configs/model/neuralode.yaml` — unit 2: targets `build_neural_ode`, with the solver settings as a nested `SolverConfig` (`max_steps: 4096` and `throw: true`, diffrax's defaults that the old model used). | | |
+| `scripts/training/configs/model/neuralode.yaml` — unit 2: targets `build_neural_ode`, with the solver settings as a nested `SolverConfig` (`max_steps: 4096` and `throw: true`, diffrax's defaults that the old model used). After the review of unit 3: `max_steps: 8192` (Joon's decision of 2026-12-01). | | |
 | `tests/test_models.py` — new, unit 2: a linear `NeuralODE` against SciPy's `expm` and its Jacobian against its weight, the shape of a prediction and its independence of every context row but the last, and `throw=False` against `throw=True` through a finite-time blow-up. | | |
 | `tests/test_training_bridge.py` — new, unit 2, marked `slow`: two steps of `VanillaTrainer` for each of the four method files, composed by Hydra, on 4 Lorenz63 trajectories of 200 points; the overrides that the small dataset forces are listed in the file. Unit 3: the dataset is standardized by `Coordinates.of` of itself, in place of the removed `standardize()` without arguments. | | |
-| `src/neighborwatch/data/dataset.py` — unit 3: `TimeSeriesDataset` is a frozen dataclass of NumPy arrays with the fields `t`, `u`, `period`, `lyapunovs`, `coordinates` and `content_hash`, which `hash_trajectories(t, u)` computes at construction (SHA-256 over dtype, shape and C-order bytes of each array). `Coordinates` records the mean, the scale and the content hash of the set they come from; `standardize(coordinates)` replaces `standardize()`, `destandardize` and `apply_transform`. `add_noise(noise_std, *, seed)` takes an absolute standard deviation and a seed without default. `from_hdf5` raises when the stored `content_hash` disagrees with the arrays and computes it when the attribute is missing (A6). `split_along_time` and the `to_hdf5` TODO are deleted. | | |
-| `src/neighborwatch/data/identity.py` — new, unit 3: `DatasetView` (`content_hash`, `num_trajectories`, `noise_level`, `noise_seed`, `coordinates`) with a 16-character `digest()`; `load_view(train_path, *, num_trajectories, noise_level, noise_seed)` standardizes the first `num_trajectories` clean trajectories by their own statistics and then adds noise of standard deviation `noise_level`; `apply_view(path, view)` returns a `ViewedSplit` of another split, `clean` and `noisy`, in the view's coordinates and with its noise. | | |
+| `src/neighborwatch/data/dataset.py` — unit 3: `TimeSeriesDataset` is a frozen dataclass of NumPy arrays with the fields `t`, `u`, `period`, `lyapunovs`, `coordinates` and `content_hash`, which `hash_trajectories(t, u)` computes at construction (SHA-256 over dtype, shape and C-order bytes of each array). `Coordinates` records the mean, the scale and the content hash of the set they come from; `standardize(coordinates)` replaces `standardize()`, `destandardize` and `apply_transform`. `add_noise(noise_std, *, seed)` takes an absolute standard deviation and a seed without default. `from_hdf5` raises when the stored `content_hash` disagrees with the arrays and computes it when the attribute is missing (A6). `split_along_time` and the `to_hdf5` TODO are deleted. After the review of unit 3: `add_noise` takes one integer or several as `seed`. | | |
+| `src/neighborwatch/data/identity.py` — new, unit 3: `DatasetView` (`content_hash`, `num_trajectories`, `noise_level`, `noise_seed`, `coordinates`) with a 16-character `digest()`; `load_view(train_path, *, num_trajectories, noise_level, noise_seed)` standardizes the first `num_trajectories` clean trajectories by their own statistics and then adds noise of standard deviation `noise_level`; `apply_view(path, view)` returns a `ViewedSplit` of another split, `clean` and `noisy`, in the view's coordinates and with its noise. After the review of unit 3: `split_noise_seed` joins the noise seed with the content hash of the split's clean file, and `load_view` and `apply_view` draw with it, so two splits of one view get different noise (Joon's decision of 2026-12-01). | | |
 | `src/neighborwatch/data/__init__.py` — unit 3: exports `Coordinates`, `DatasetView`, `ViewedSplit`, `load_view` and `apply_view`. | | |
 | `scripts/training/train_baselines.py` — unit 3: the training set comes from `load_view` with `noise_seed` from the configuration, and the validation set is the noisy form of `apply_view` under the same view; the commented-out `time_slice` lines are removed. | | |
 | `scripts/training/configs/data/base.yaml` — unit 3: `noise_seed: 0`. | | |
 | `scripts/analysis_lyapunov.py` — unit 3, load lines only: the noise relative to each split's own standard deviation is written out with `seed=0`, the old default, and the noisy training statistics become `Coordinates`; the order (noise, then standardization) is unchanged. | | |
 | `scripts/analysis_sinkhorn.py` — unit 3, load lines only: as `analysis_lyapunov.py`. | | |
 | `tests/conftest.py` — unit 3: the jaxtyping import hook strips `.py` from a clean-scope entry, so that a file entry names its module. | | |
-| `tests/test_dataset_identity.py` — new, unit 3: the variance `1 + p**2` of each coordinate of a noisy training set within a bound derived from the number of points; the noise fixed by its seed and the clean split untouched; the content hash across a write and a load and under a change in the last bit; a different digest for each field of a view; a file whose stored hash disagrees raises. | | |
-| `docs/datasets/lorenz63.md` — new, unit 3: the dataset record of the Lorenz63 files of the training configuration. | | |
+| `tests/test_dataset_identity.py` — new, unit 3: the variance `1 + p**2` of each coordinate of a noisy training set within a bound derived from the number of points; the noise fixed by its seed and the clean split untouched; the content hash across a write and a load and under a change in the last bit; a different digest for each field of a view; a file whose stored hash disagrees raises. After the review of unit 3: a second file of the same shape gets other noise than the training set under one view. | | |
+| `docs/datasets/lorenz63.md` — new, unit 3: the dataset record of the Lorenz63 files of the training configuration. After the review of unit 3: the noise seed of a split. | | |
