@@ -104,7 +104,9 @@ def test_prediction_reads_only_the_last_context_row(
 
     The first target time is after the last context time.
     """
-    model = build_neural_ode(_DIM, 8, 2, jax.nn.gelu, SOLVER["bounded"], key=0)
+    model = build_neural_ode(
+        _DIM, 8, 2, jax.nn.gelu, SOLVER["bounded"], key=jax.random.key(0)
+    )
     ts_context = jnp.asarray([-1.0, -0.5, 0.0])
     ts_target = jnp.asarray(offsets)
     context = jnp.concatenate([jnp.zeros((2, _DIM)), jnp.asarray(u0)[None]])

@@ -102,11 +102,6 @@ solve.
 
 **Unit 2, decisions taken in the unit. [unconfirmed]**
 
-- `build_neural_ode` takes `key` as an integer seed, and `build_mlp` takes a PRNG key.
-  The run name of `training/vanilla.yaml` and the glob of `misc.load_experiment` read
-  the integer `key` of the model configuration, so a key object there would have
-  reached files outside the unit. The network is the old constructor's for the same
-  seed.
 - `predict` solves at the last context time followed by the target times and drops the
   first row.
 - `context_length` of `NeuralODE` is a static keyword-only field with the default 1,
@@ -146,6 +141,15 @@ noise differs from training noise. `split_noise_seed` joins the noise seed with 
 first 64 bits of the content hash of the split's clean file, and both `load_view` and
 `apply_view` draw with it. The hash is the whole file's, so the noise of the first `n`
 trajectories is still the same for every trajectory count.
+
+**The key of a builder (after the review of unit 3).** Unit 2 gave `build_neural_ode`
+an integer seed, because the run name reads the integer of the model configuration.
+Joon decided on 2026-12-01 that every library function takes a PRNG key and that the
+integer lives in the configuration only. `model/base.yaml` builds `key` with
+`jax.random.key` from `seed: 0`, and the run name of `training/vanilla.yaml` reads
+`model.key.seed`, so a run directory keeps its name. Rejected: integer seeds in both
+builders, after which each function would build its own key and the one run seed of
+`runner` could not be split.
 
 **The clean scope during the branch (A3). [unconfirmed]** `continuous` joined in unit
 1. A directory that still holds a file of the old code joins file by file, and as a
@@ -193,8 +197,6 @@ The new test failed when `split_noise_seed` ignored the hash, and passes with it
   estimates its own period, so the three files may differ in sampling interval, and
   that the analysis configurations read `./data/lorenz63_large*.hdf5`, whose origin
   the repository does not record. Neither is a finding yet.
-- **The key of `build_neural_ode`** is an integer seed while `build_mlp` takes a PRNG
-  key. Joon wants one type throughout; the form is under discussion.
 - **Resume note, 2026-12-01.** Units 0 to 3 are on the branch (`97c5d72`, `e4d20ca`,
   `92cd25a`, `aaafe4b`, each followed by a commit of this document). The orchestrator
   stopped for Joon's review after unit 3, as section 9 of the plan says. Next is unit
@@ -243,11 +245,11 @@ The new test failed when `split_noise_seed` ignored the hash, and passes with it
 | `tests/helpers.py` — the tolerances `jacobian`, `transformed_field` and `linear_solve`, and the solver setting `SOLVER["tight"]`. Unit 2: the solver settings `data`, `bounded` and `bounded_no_throw`. Unit 3: the tolerances `standardized_variance` and `sampling_sigmas`. | | |
 | `tests/test_vector_field.py` — new: `jacobian` against the oracles of the six systems, the standardized Lorenz63 field, `solve_ode` on a linear field against SciPy's `expm`, and the combinations that `SolverConfig` rejects. | | |
 | `src/neighborwatch/models/abstract.py` — unit 2: the three rungs of the model contract. `AbstractDynamicsModel` has abstract `dim`, `context_length` and `predict(ts_context, context, ts_target)`; `AbstractJacobianModel` adds an abstract `jacobian(u)`; `AbstractVectorFieldModel` has a `solver: SolverConfig`, implements `jacobian` by `analysis.jacobian.jacobian` and `predict` by one `solve_ode` from the last context row at `ts_context[-1]`. `step`, the scan `solve` and the pytree state aliases are deleted. | | |
-| `src/neighborwatch/models/build.py` — new, unit 2: `build_mlp(dim, width, depth, activation, *, key)`, the MLP that `NeuralODE` used to build, and `build_neural_ode(..., solver, *, key)`, whose `key` is the integer seed that the Hydra configurations and run names carry; neither has a default key (R12). | | |
+| `src/neighborwatch/models/build.py` — new, unit 2: `build_mlp(dim, width, depth, activation, *, key)`, the MLP that `NeuralODE` used to build, and `build_neural_ode(..., solver, *, key)`, whose `key` is the integer seed that the Hydra configurations and run names carry; neither has a default key (R12). After the review of unit 3: `build_neural_ode` takes a PRNG key, as `build_mlp` does. | | |
 | `src/neighborwatch/models/__init__.py` — unit 2: exports the three rungs and the two builders; module docstring. | | |
 | `src/neighborwatch/training/base.py` — unit 2: the checkpoint metadata is `None` when `train` gets no `config`, in place of failing on `config["model"]`. | | |
 | `scripts/training/configs/model/neuralode.yaml` — unit 2: targets `build_neural_ode`, with the solver settings as a nested `SolverConfig` (`max_steps: 4096` and `throw: true`, diffrax's defaults that the old model used). After the review of unit 3: `max_steps: 8192` (Joon's decision of 2026-12-01). | | |
-| `tests/test_models.py` — new, unit 2: a linear `NeuralODE` against SciPy's `expm` and its Jacobian against its weight, the shape of a prediction and its independence of every context row but the last, and `throw=False` against `throw=True` through a finite-time blow-up. | | |
+| `tests/test_models.py` — new, unit 2: a linear `NeuralODE` against SciPy's `expm` and its Jacobian against its weight, the shape of a prediction and its independence of every context row but the last, and `throw=False` against `throw=True` through a finite-time blow-up. After the review of unit 3: passes a key to `build_neural_ode`. | | |
 | `tests/test_training_bridge.py` — new, unit 2, marked `slow`: two steps of `VanillaTrainer` for each of the four method files, composed by Hydra, on 4 Lorenz63 trajectories of 200 points; the overrides that the small dataset forces are listed in the file. Unit 3: the dataset is standardized by `Coordinates.of` of itself, in place of the removed `standardize()` without arguments. | | |
 | `src/neighborwatch/data/dataset.py` — unit 3: `TimeSeriesDataset` is a frozen dataclass of NumPy arrays with the fields `t`, `u`, `period`, `lyapunovs`, `coordinates` and `content_hash`, which `hash_trajectories(t, u)` computes at construction (SHA-256 over dtype, shape and C-order bytes of each array). `Coordinates` records the mean, the scale and the content hash of the set they come from; `standardize(coordinates)` replaces `standardize()`, `destandardize` and `apply_transform`. `add_noise(noise_std, *, seed)` takes an absolute standard deviation and a seed without default. `from_hdf5` raises when the stored `content_hash` disagrees with the arrays and computes it when the attribute is missing (A6). `split_along_time` and the `to_hdf5` TODO are deleted. After the review of unit 3: `add_noise` takes one integer or several as `seed`. | | |
 | `src/neighborwatch/data/identity.py` — new, unit 3: `DatasetView` (`content_hash`, `num_trajectories`, `noise_level`, `noise_seed`, `coordinates`) with a 16-character `digest()`; `load_view(train_path, *, num_trajectories, noise_level, noise_seed)` standardizes the first `num_trajectories` clean trajectories by their own statistics and then adds noise of standard deviation `noise_level`; `apply_view(path, view)` returns a `ViewedSplit` of another split, `clean` and `noisy`, in the view's coordinates and with its noise. After the review of unit 3: `split_noise_seed` joins the noise seed with the content hash of the split's clean file, and `load_view` and `apply_view` draw with it, so two splits of one view get different noise (Joon's decision of 2026-12-01). | | |
@@ -259,3 +261,5 @@ The new test failed when `split_noise_seed` ignored the hash, and passes with it
 | `tests/conftest.py` — unit 3: the jaxtyping import hook strips `.py` from a clean-scope entry, so that a file entry names its module. | | |
 | `tests/test_dataset_identity.py` — new, unit 3: the variance `1 + p**2` of each coordinate of a noisy training set within a bound derived from the number of points; the noise fixed by its seed and the clean split untouched; the content hash across a write and a load and under a change in the last bit; a different digest for each field of a view; a file whose stored hash disagrees raises. After the review of unit 3: a second file of the same shape gets other noise than the training set under one view. | | |
 | `docs/datasets/lorenz63.md` — new, unit 3: the dataset record of the Lorenz63 files of the training configuration. After the review of unit 3: the noise seed of a split. | | |
+| `scripts/training/configs/model/base.yaml` — after the review of unit 3: `key` is built by `jax.random.key` from `seed: 0`, in place of the integer `key: 0`. | | |
+| `scripts/training/configs/training/vanilla.yaml` — after the review of unit 3: the run name reads `model.key.seed`. | | |

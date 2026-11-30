@@ -4,7 +4,6 @@ from collections.abc import Callable
 from typing import cast
 
 import equinox as eqx
-import jax
 from jaxtyping import Array, PRNGKeyArray
 
 from neighborwatch.continuous import SolverConfig
@@ -55,7 +54,7 @@ def build_neural_ode(
     activation: Callable[[Array], Array],
     solver: SolverConfig,
     *,
-    key: int,
+    key: PRNGKeyArray,
 ) -> NeuralODE:
     """A neural ODE whose network is the perceptron of `build_mlp`.
 
@@ -63,13 +62,12 @@ def build_neural_ode(
 
     - `dim`, `width`, `depth`, `activation`: the perceptron's, as in `build_mlp`.
     - `solver`: the settings of every solve of the model.
-    - `key`: the integer seed of `jax.random.PRNGKey` for the initialization, as the
-      Hydra configurations and the run names carry it.
+    - `key`: the key of the initialization, as in `build_mlp`.
 
     **Returns:**
 
     The model.
     """
-    network = build_mlp(dim, width, depth, activation, key=jax.random.PRNGKey(key))
+    network = build_mlp(dim, width, depth, activation, key=key)
     # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
     return cast(NeuralODE, NeuralODE(network=network, solver=solver, dim=dim))
