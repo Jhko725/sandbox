@@ -55,7 +55,8 @@ def _infer_step(ckpt_dir: Path) -> int:
     )
     if len(ckpt_step_dirs) > 1:
         warnings.warn(
-            """Given directory contains checkpoints from multiple steps. Returning the largest step."""
+            "Given directory contains checkpoints from multiple steps. "
+            "Returning the largest step."
         )
         print(ckpt_step_dirs)
     return int(ckpt_step_dirs[-1].stem)
@@ -102,7 +103,8 @@ def save_model_eqx(
     Save an `equinox.Module` and the associated configuration data
     using `equinox` and `omegaconf`.
 
-    Inspired from https://docs.kidger.site/equinox/examples/serialisation/
+    Inspired from the Equinox serialization example,
+    https://docs.kidger.site/equinox/examples/serialisation/ (codespell:ignore).
     """
     filepath = Path(filepath)
 

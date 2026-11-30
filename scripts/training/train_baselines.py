@@ -16,7 +16,9 @@ def main(cfg: DictConfig) -> None:
         jax.config.update("jax_default_device", jax.devices("gpu")[cfg.gpu_id])
 
     model = hydra.utils.instantiate(cfg.model)
-    # time_slice = slice(0, 500 * cfg.data.downsample_factor, cfg.data.downsample_factor)
+    # time_slice = slice(
+    #     0, 500 * cfg.data.downsample_factor, cfg.data.downsample_factor
+    # )
 
     dataset_train, transform = TimeSeriesDataset.from_hdf5(
         cfg.data.dataset.loadpath.train,  # time_slice=time_slice

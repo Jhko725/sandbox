@@ -220,8 +220,6 @@ class PushforwardMatchingMSE(AbstractDynamicsLoss):
     ) -> FloatScalar:
         (t_data, u_data), (M1, M2, masks) = batch
 
-        batch_size = u_data.shape[0] if self.batch_size is None else self.batch_size
-
         @eqx.filter_vmap
         def _DF_loss(t_data_: Float[Array, " time"], u_data_, M1_, M2_, mask_):
             _, evol_pred = tangent_evolution_matrix(
@@ -268,8 +266,6 @@ class DySLIMLoss(AbstractDynamicsLoss):
         **kwargs: Any,
     ) -> FloatScalar:
         t_data, u_data = batch
-
-        batch_size = u_data.shape[0] if self.batch_size is None else self.batch_size
 
         @eqx.filter_vmap
         def _solve(

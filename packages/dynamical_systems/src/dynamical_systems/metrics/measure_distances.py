@@ -64,11 +64,10 @@ def sinkhorn_divergence(p: Float[Array, "batch dim"], q: Float[Array, "batch dim
     This quantity is useful because it is well-defined for distributions with
     non-overlapping supports.
 
-    The implementation is from [1], which is part of the original implementation of [2].
+    The implementation is from [1], which is part of the original implementation of
+    DySLIM (Schiff et al. 2024; the reference is in ``docs/references.md``).
 
     [1] https://github.com/google-research/swirl-dynamics/blob/main/swirl_dynamics/projects/ergodic/measure_distances.py
-    [2] Y. Schiff et al. "DySLIM: Dynamics Stable Learning by Invariant Measure for
-    Chaotic Systems. International Conference on Machine Learning. PMLR, 2024."
     """
     return ott.tools.sinkhorn_divergence.sinkhorn_divergence(
         ott.geometry.pointcloud.PointCloud,  # geom,

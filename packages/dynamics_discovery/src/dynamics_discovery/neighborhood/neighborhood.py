@@ -18,14 +18,7 @@ from einops import rearrange
 from jax.experimental import jet
 from jaxtyping import Array, Bool, Float, Int, PRNGKeyArray, PyTree
 
-from dynamics_discovery.custom_types import FloatScalar, IntScalarLike
-from dynamics_discovery.data import TimeSeriesDataset
-from dynamics_discovery.data.loaders import (
-    AbstractBatching,
-    SegmentLoader,
-)
-
-from ..custom_types import FloatScalar
+from ..custom_types import FloatScalar, IntScalarLike
 from ..data import TimeSeriesDataset
 from ..data.loaders import AbstractBatching, SegmentLoader
 from ..loss_functions import AbstractDynamicsLoss
@@ -119,7 +112,7 @@ class NeighborhoodSegmentLoader(SegmentLoader):
 
         if loader_cache_path is not None:
             logger.info(
-                """Cache file for loader provided. The arguments r_min_kwargs, 
+                """Cache file for loader provided. The arguments r_min_kwargs,
                 r_max_kwargs will be ignored."""
             )
             loader_cache = np.load(loader_cache_path)
@@ -257,7 +250,7 @@ class NeuralNeighborhoodFlow(eqx.Module):
         def rhs_y(y_):
             return self.ode.rhs(t, y_, args)
 
-        """TODO: Abstract this part by writing a function that returns the truncated 
+        """TODO: Abstract this part by writing a function that returns the truncated
         Taylor expansion of a given function"""
 
         def _first_order(y_, z_):
@@ -451,8 +444,6 @@ class EfficientNeighborhoodMSELoss(NeighborhoodMSELoss):
 
         t_data, u_data, u_nn_data, mask = batch
         u_nn_data = u_nn_data[:, : self.neighbor_traj_length]
-
-        segment_length = u_data.shape[1]
 
         # Solve for neighborhood positions along time
 

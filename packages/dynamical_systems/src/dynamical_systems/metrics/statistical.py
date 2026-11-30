@@ -65,8 +65,8 @@ def mean_spectral_hellinger_distance(
     This is different from what is done is the `dysts` library [3], which uses
     `scipy.signal.welch` to estimate the power spectrum of the time series.
 
-    We choose the former approch as it has less algorithm parameters, and also is easier
-    to port to JAX.
+    We choose the former approach as it has less algorithm parameters, and also is
+    easier to port to JAX.
 
     [1] https://github.com/DurstewitzLab/DynaMix-python/blob/main/src/dynamix/metrics/metrics.py#L83
     [2] https://github.com/DurstewitzLab/ChaosRNN/blob/main/evaluation/pse.py#L65

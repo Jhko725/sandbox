@@ -16,3 +16,7 @@ multirun/
 # Virtual environments
 .venv
 figures/
+
+# Tool caches
+.hypothesis/
+.ruff_cache/
