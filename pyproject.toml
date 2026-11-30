@@ -124,9 +124,6 @@ xfail_strict = true
 # skips the paths a git hook passes. Skipped: the change documents and the committed
 # plans (history), the notebooks (out of scope), and the data.
 builtin = "clear,en-GB_to_en-US"
-# `tranformed` is the name of the module neighborwatch/transforms/tranformed.py,
-# which the notebooks import; renaming it would break them.
-ignore-words-list = "tranformed"
 skip = "*.lock,*.ipynb,.git,.venv,*.hdf5,./docs/changes,docs/changes/*,./docs/plans,docs/plans/*,./notebooks,notebooks/*,./data,data/*"
 
 [dependency-groups]

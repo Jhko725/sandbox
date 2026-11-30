@@ -75,6 +75,14 @@ unit 5 departs from the plan: DySLIM runs with a batch size of 256, because the
 configured 2048 needs 11.5 GB of memory and the cloud session has 7 GB. The plan's
 status is `executed`.
 
+**Round 2: the module `transforms/transformed.py`.** In his review Joon renamed
+`transforms/tranformed.py`, whose name was a typo, and left the readers to this round.
+The one reader was the import in `transforms/__init__.py`; with it stale, the package
+did not import. `pyproject.toml` loses the `codespell` exception for the old name. The
+exception's comment, and the `conventions` change document, said that the notebooks
+import the module by that name. That was wrong: no notebook contains the old name, so
+the rename breaks none of them.
+
 ## Bugs fixed
 
 None. `conventions` had left `packages/dynamics_discovery/pyproject.toml` at a Python
@@ -126,6 +134,11 @@ The comparison covers the three methods on Lorenz63 with a Neural ODE. It does n
 cover `NeighborhoodMSELoss` (the method `neighborhood`), `JacobianMatchingMSE`, the
 other systems, the analysis scripts, or a GPU.
 
+After round 2, `uv run just test default` ended in `2 passed` again; on the review commit
+`ebf8ae6` it ended in `1 failed, 1 passed`, because `transforms/__init__.py` imported
+the old module name. The three loss histories were run once more and were identical to
+the recorded ones.
+
 ## Open issues
 
 - **Not decided by the plan:** `preprocessing.py`, `continuous/fitzhugh.py`, `Chen99` and `notebooks/isochrons/` stay as they were; nothing decided whether they belong to the paper.
@@ -176,3 +189,11 @@ other systems, the analysis scripts, or a GPU.
 | `docs/coding-standards.md` — unit 8: the clean scope names `src/neighborwatch`. | Confirmed | None |
 | `CLAUDE.md` — unit 8: the repository facts and rule R1 name the single package. | Confirmed | None |
 | `.claude/agents/implementer.md` — unit 8: the method core is named at its new path. | Confirmed | None |
+
+### Round 2: from `ebf8ae6`
+
+| Change | Thoughts | Modifications |
+|---|---|---|
+| `src/neighborwatch/transforms/__init__.py` — imports `TransformedODE` from `.transformed`, the module that Joon renamed in `ebf8ae6`. | | |
+| `pyproject.toml` — the `codespell` exception for the old module name removed, with its comment. | | |
+| `docs/changes/2026-11-30-prune-and-fold.md` — *Design* gains the round 2 paragraph, and *Tests* the counts after it. | | |

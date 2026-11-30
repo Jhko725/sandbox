@@ -2,4 +2,4 @@ from .bijections import (
     AbstractBijection as AbstractBijection,
     Standardize as Standardize,
 )
-from .tranformed import TransformedODE as TransformedODE
+from .transformed import TransformedODE as TransformedODE
