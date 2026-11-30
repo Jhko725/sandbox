@@ -4,7 +4,7 @@ import hydra
 import jax
 import jax.numpy as jnp
 import numpy as np
-from neighborwatch.data.dataset import TimeSeriesDataset
+from neighborwatch.data.dataset import Coordinates, TimeSeriesDataset
 from neighborwatch.metrics import sinkhorn
 from neighborwatch.misc import load_experiment, solve_batch
 from omegaconf import DictConfig
@@ -16,18 +16,20 @@ from omegaconf import DictConfig
 def main(cfg: DictConfig) -> None:
     jax.config.update("jax_enable_x64", True)
 
-    _, transform = (
-        TimeSeriesDataset.from_hdf5(cfg.data.trainpath)
-        .downsample(cfg.downsample_factor)
-        .add_noise(cfg.noise_std_relative)
-        .standardize()
+    # Noise relative to each split's own standard deviation, then the statistics of
+    # the noisy training set: the order of the submission, kept until `runner`.
+    dataset_train = TimeSeriesDataset.from_hdf5(cfg.data.trainpath).downsample(
+        cfg.downsample_factor
     )
+    dataset_train = dataset_train.add_noise(
+        cfg.noise_std_relative * np.std(dataset_train.u, axis=(0, 1)), seed=0
+    )
+    coordinates = Coordinates.of(dataset_train)
 
-    dataset_test = (
-        TimeSeriesDataset.from_hdf5(cfg.data.testpath)
-        .add_noise(cfg.noise_std_relative)
-        .apply_transform(transform)
-    )
+    dataset_test = TimeSeriesDataset.from_hdf5(cfg.data.testpath)
+    dataset_test = dataset_test.add_noise(
+        cfg.noise_std_relative * np.std(dataset_test.u, axis=(0, 1)), seed=0
+    ).standardize(coordinates)
     idx_long = np.asarray([1, 10, 100, 1000, 10000]) - 1
     t_long = dataset_test.t[0, idx_long]
     u_long_batch = dataset_test.u[:, idx_long]

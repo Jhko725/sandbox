@@ -46,7 +46,7 @@ _CLEAN = tomllib.loads(_PYPROJECT.read_text(encoding="utf-8"))["tool"]["neighbor
 ]
 jaxtyping.install_import_hook(
     [
-        entry.removeprefix("src/").replace("/", ".")
+        entry.removeprefix("src/").removesuffix(".py").replace("/", ".")
         for entry in _CLEAN
         if entry.startswith("src/")
     ],

@@ -19,6 +19,13 @@ TOL: dict[str, float] = {
     # Absolute and relative, in the units of the state: an adaptive solve at
     # SOLVER["tight"] against the matrix exponential of SciPy.
     "linear_solve": 1e-8,
+    # Absolute, in the units of the variance of the standardized state: the variance
+    # of data standardized by their own statistics against 1, equal up to float64
+    # rounding.
+    "standardized_variance": 1e-12,
+    # In standard deviations of a sample statistic: the bound of a test that compares
+    # a sample variance with its expectation, two-sided, false alarm about 6e-7.
+    "sampling_sigmas": 5.0,
 }
 
 # Solver settings of the tests, each with what it is for.

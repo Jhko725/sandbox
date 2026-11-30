@@ -9,7 +9,7 @@ from helpers import SOLVER
 from hydra import compose, initialize_config_dir
 from hydra.utils import instantiate
 from neighborwatch.continuous import Lorenz63
-from neighborwatch.data.dataset import TimeSeriesDataset
+from neighborwatch.data.dataset import Coordinates, TimeSeriesDataset
 from neighborwatch.data.utils import generate_ode_dataset
 from neighborwatch.training import VanillaTrainer
 from omegaconf import DictConfig, OmegaConf
@@ -66,8 +66,7 @@ def dataset() -> TimeSeriesDataset:
         seed=0,
         solver_config=SOLVER["data"],
     )
-    standardized, _ = raw.standardize()
-    return standardized
+    return raw.standardize(Coordinates.of(raw))
 
 
 @pytest.mark.slow

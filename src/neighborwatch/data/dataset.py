@@ -1,108 +1,214 @@
-from collections.abc import Callable
-from copy import replace
-from pathlib import Path
-from typing import Self
+"""The trajectories of one dataset, their content hash and their coordinates."""
 
-import equinox as eqx
+import hashlib
+from copy import replace
+from dataclasses import dataclass, field
+from pathlib import Path
+
 import numpy as np
 import xarray as xr
 from jaxtyping import Float
 
-from neighborwatch.transforms import Standardize
 
+def hash_trajectories(
+    t: Float[np.ndarray, "samples time"], u: Float[np.ndarray, "samples time dim"]
+) -> str:
+    """The SHA-256 hex digest of `t` and then `u`, each as its dtype, its shape and its
+    bytes in C order.
 
-class TimeSeriesDataset(eqx.Module):
+    **Arguments:**
+
+    - `t`: the times of each trajectory.
+    - `u`: the states of each trajectory.
+
+    **Returns:**
+
+    The 64-character hexadecimal digest. Two pairs of arrays have the same digest
+    exactly when their dtypes, shapes and values agree bit for bit.
     """
-    Class representing the collection of trajectories from a dynamical system.
+    digest = hashlib.sha256()
+    for array in (t, u):
+        digest.update(f"{array.dtype.str}{array.shape}".encode())
+        digest.update(np.ascontiguousarray(array).tobytes())
+    return digest.hexdigest()
 
-    All data manipulation is done with numpy instead of jax.numpy to not overload the
-    GPU RAM.
+
+@dataclass(frozen=True, eq=False)
+class Coordinates:
+    """The affine coordinates of a standardized dataset: a state `x` of the system is
+    `(x - mean) / scale` in them.
+
+    **Fields:**
+
+    - `mean`: the mean of each coordinate of the set the statistics come from.
+    - `scale`: the standard deviation of each coordinate of that set.
+    - `source`: the content hash of that set.
+    """
+
+    mean: Float[np.ndarray, " dim"]
+    scale: Float[np.ndarray, " dim"]
+    source: str
+
+    @classmethod
+    def of(cls, dataset: "TimeSeriesDataset") -> "Coordinates":
+        """The coordinates in which `dataset` has zero mean and unit standard deviation
+        per coordinate, over every trajectory and time.
+
+        **Arguments:**
+
+        - `dataset`: a dataset in the coordinates of its system.
+
+        **Returns:**
+
+        The coordinates, with `source` the content hash of `dataset`.
+
+        **Raises:**
+
+        `ValueError` when `dataset` is already standardized.
+        """
+        if dataset.coordinates is not None:
+            raise ValueError("the dataset is already standardized")
+        return cls(
+            mean=np.mean(dataset.u, axis=(0, 1)),
+            scale=np.std(dataset.u, axis=(0, 1)),
+            source=dataset.content_hash,
+        )
+
+
+@dataclass(frozen=True, eq=False, kw_only=True)
+class TimeSeriesDataset:
+    """The trajectories of a dynamical system, as NumPy arrays that no JAX transform
+    sees.
+
+    **Fields:**
+
+    - `t`: the times of each trajectory.
+    - `u`: the states of each trajectory.
+    - `period`: the period estimated when the data were generated, or `None` when
+        none was.
+    - `lyapunovs`: the Lyapunov spectrum estimated when the data were generated, or
+        `None` when none was.
+    - `coordinates`: the coordinates of `u`, or `None` for the coordinates of the
+        system.
+    - `content_hash`: `hash_trajectories(t, u)`, computed at construction.
     """
 
     t: Float[np.ndarray, "samples time"]
     u: Float[np.ndarray, "samples time dim"]
-    metadata: dict | None = None
+    period: float | None
+    lyapunovs: Float[np.ndarray, " dim"] | None
+    coordinates: Coordinates | None
+    content_hash: str = field(init=False)
 
-    def __init__(
-        self,
-        t: Float[np.ndarray, "#samples time"],
-        u: Float[np.ndarray, "samples time dim"],
-        metadata: dict | None = None,
-    ):
-        t = np.atleast_2d(np.asarray(t))
-        self.t = np.tile(t, (u.shape[0], 1)) if t.shape[0] == 1 else t
-        self.u = np.asarray(u)
-        self.metadata = metadata
-
-    def __check_init__(self):
+    def __post_init__(self) -> None:
+        """Check the shapes and compute the content hash."""
         if self.t.shape != self.u.shape[:2]:
-            raise ValueError("t and u do not have compatible shapes!")
+            raise ValueError(
+                f"t of shape {self.t.shape} does not match u of shape {self.u.shape}"
+            )
+        # The one write to a frozen field, at construction.
+        object.__setattr__(self, "content_hash", hash_trajectories(self.t, self.u))
 
     @property
     def dt(self) -> float:
-        # Assumes that all trajectories are equispaced with the same time increment
-        return self.t[0, 1] - self.t[0, 0]
+        """The time step of the first trajectory, which every trajectory is assumed to
+        share."""
+        return float(self.t[0, 1] - self.t[0, 0])
 
     @property
     def trajectory_length(self) -> int:
+        """The number of time points of each trajectory."""
         return self.t.shape[1]
 
     def __len__(self) -> int:
+        """The number of trajectories."""
         return self.t.shape[0]
 
-    def __getitem__(self, idx):
-        return self.t[idx], self.u[idx]
+    def __getitem__(
+        self, index: int
+    ) -> tuple[Float[np.ndarray, " time"], Float[np.ndarray, "time dim"]]:
+        """The times and the states of trajectory `index`."""
+        return self.t[index], self.u[index]
 
-    def downsample(self, downsample_factor: int) -> Self:
+    def downsample(self, downsample_factor: int) -> "TimeSeriesDataset":
+        """Every `downsample_factor`-th time point of each trajectory."""
         return replace(
             self, t=self.t[:, ::downsample_factor], u=self.u[:, ::downsample_factor]
         )
 
-    def split_along_time(self, split_index: int) -> tuple[Self, Self]:
-        t1, t2 = self.t[:, :split_index], self.t[:, split_index:]
-        u1, u2 = self.u[:, :split_index], self.u[:, split_index:]
-        return replace(self, t=t1, u=u1), replace(self, t=t2, u=u2)
+    def add_noise(
+        self, noise_std: float | Float[np.ndarray, " dim"], *, seed: int
+    ) -> "TimeSeriesDataset":
+        """The dataset with independent Gaussian noise added to every state.
 
-    def add_noise(self, noise_std_relative: float, *, seed: int = 0) -> Self:
-        rng = np.random.default_rng(seed)
-        std = np.std(self.u, axis=(0, 1))
-        noise = rng.normal(size=self.u.shape) * std * noise_std_relative
+        **Arguments:**
+
+        - `noise_std`: the standard deviation of the noise, one for all coordinates or
+            one per coordinate, in the coordinates of `u`.
+        - `seed`: the seed of NumPy's default generator, which draws the noise of the
+            whole array in C order; the noise of the first `n` trajectories is then the
+            same for every number of trajectories after them.
+
+        **Returns:**
+
+        A new dataset; this one is unchanged.
+        """
+        if np.any(np.asarray(noise_std) < 0):
+            raise ValueError(f"noise_std must be nonnegative, got {noise_std}")
+        noise = np.random.default_rng(seed).normal(size=self.u.shape) * noise_std
         return replace(self, u=self.u + noise)
 
-    def standardize(self) -> tuple[Self, Standardize]:
-        """Standardization is performed using the statistics of the full dataset."""
-        mean = np.mean(self.u, axis=(0, 1))
-        std = np.std(self.u, axis=(0, 1))
-        transform = Standardize(mean, std)
-        dataset_new = self.apply_transform(transform)
-        return dataset_new, transform
+    def standardize(self, coordinates: Coordinates) -> "TimeSeriesDataset":
+        """The dataset in `coordinates`.
 
-    def destandardize(self, transform: Standardize) -> Self:
-        return self.apply_transform(transform.inverse)
+        **Raises:**
 
-    def apply_transform(
-        self,
-        transform: Callable[
-            [Float[np.ndarray, "samples time dim"]],
-            Float[np.ndarray, "samples time dim"],
-        ],
-    ):
-        u_transformed = transform(self.u)
-        return replace(self, u=u_transformed)
+        `ValueError` when the dataset is already standardized.
+        """
+        if self.coordinates is not None:
+            raise ValueError("the dataset is already standardized")
+        return replace(
+            self,
+            u=(self.u - coordinates.mean) / coordinates.scale,
+            coordinates=coordinates,
+        )
 
     @classmethod
-    def from_hdf5(cls, filepath: str | Path, time_slice: slice | None = None) -> Self:
-        dataset = xr.load_dataset(filepath, engine="h5netcdf")
-        if time_slice is not None:
-            dataset = dataset.isel(time=time_slice)
+    def from_hdf5(
+        cls, filepath: str | Path, time_slice: slice | None = None
+    ) -> "TimeSeriesDataset":
+        """Load the dataset that `generate_ode_data.py` wrote to `filepath`.
 
-        t = dataset.coords["time"].to_numpy()
-        u = dataset["trajectories"].transpose("traj", "time", "dim").to_numpy()
-        metadata = {
-            "lyapunovs": dataset["lyapunovs"].to_numpy(),
-            "period": dataset.attrs["period"],
-        }
-        return cls(t, u, metadata=metadata)
+        **Arguments:**
 
+        - `filepath`: the HDF5 file.
+        - `time_slice`: the time points to keep, after the hash check; all when `None`.
 
-# TODO: implement to_hdf5 method
+        **Returns:**
+
+        The dataset in the coordinates of its system.
+
+        **Raises:**
+
+        `ValueError` when the file stores a content hash that differs from the hash of
+        its arrays. A file without a stored hash is accepted, and its hash is computed.
+        """
+        stored = xr.load_dataset(filepath, engine="h5netcdf")
+        times = stored.coords["time"].to_numpy()
+        u = stored["trajectories"].transpose("traj", "time", "dim").to_numpy()
+        dataset = cls(
+            t=np.tile(times, (u.shape[0], 1)),
+            u=u,
+            period=float(stored.attrs["period"]),
+            lyapunovs=stored["lyapunovs"].to_numpy(),
+            coordinates=None,
+        )
+        stored_hash = stored.attrs.get("content_hash")
+        if stored_hash is not None and stored_hash != dataset.content_hash:
+            raise ValueError(
+                f"{filepath} stores the content hash {stored_hash}, but its arrays "
+                f"hash to {dataset.content_hash}"
+            )
+        if time_slice is None:
+            return dataset
+        return replace(dataset, t=dataset.t[:, time_slice], u=dataset.u[:, time_slice])

@@ -5,11 +5,13 @@ import equinox as eqx
 import hydra
 import jax
 import jax.numpy as jnp
+import numpy as np
 import xarray as xr
 from hydra.core.hydra_config import HydraConfig
 from jaxtyping import Array, Float
 from neighborwatch.analysis import lyapunov_gr, period_from_average_power_spectrum
 from neighborwatch.continuous import solve_ode, SolverConfig
+from neighborwatch.data.dataset import hash_trajectories
 from omegaconf import DictConfig
 
 
@@ -22,6 +24,10 @@ def to_xarray(
     lyapunovs: Float[Array, " dim"],
     period: Float[Array, ""],
 ) -> xr.Dataset:
+    # The content hash is of the arrays that TimeSeriesDataset.from_hdf5 reads back:
+    # the times repeated for each trajectory, and the states.
+    times = np.tile(np.asarray(ts), (us.shape[0], 1))
+    content_hash = hash_trajectories(times, np.asarray(us))
     trajectories = xr.DataArray(
         data=us, dims=["traj", "time", "dim"], coords={"time": ts}
     )
@@ -30,7 +36,7 @@ def to_xarray(
             "trajectories": trajectories,
             "lyapunovs": (["dim"], lyapunovs),
         },
-        attrs={"period": float(period)},
+        attrs={"period": float(period), "content_hash": content_hash},
     )
     return dataset
 

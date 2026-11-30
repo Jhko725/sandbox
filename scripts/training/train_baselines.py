@@ -1,6 +1,6 @@
 import hydra
 import jax
-from neighborwatch.data.dataset import TimeSeriesDataset
+from neighborwatch.data.identity import apply_view, load_view
 from neighborwatch.loss_functions import AbstractDynamicsLoss
 from neighborwatch.training.vanilla import VanillaTrainer
 from omegaconf import DictConfig, OmegaConf
@@ -16,18 +16,13 @@ def main(cfg: DictConfig) -> None:
         jax.config.update("jax_default_device", jax.devices("gpu")[cfg.gpu_id])
 
     model = hydra.utils.instantiate(cfg.model)
-    # time_slice = slice(
-    #     0, 500 * cfg.data.downsample_factor, cfg.data.downsample_factor
-    # )
-
-    dataset_train, transform = TimeSeriesDataset.from_hdf5(
-        cfg.data.dataset.loadpath.train,  # time_slice=time_slice
-    ).standardize()
-    dataset_train = dataset_train.add_noise(cfg.data.noise_std_relative)
-
-    dataset_valid = TimeSeriesDataset.from_hdf5(
-        cfg.data.dataset.loadpath.validation,  # time_slice=time_slice
-    ).apply_transform(transform)
+    dataset_train, view = load_view(
+        cfg.data.dataset.loadpath.train,
+        num_trajectories=None,
+        noise_level=cfg.data.noise_std_relative,
+        noise_seed=cfg.data.noise_seed,
+    )
+    dataset_valid = apply_view(cfg.data.dataset.loadpath.validation, view).noisy
 
     loader_partial = hydra.utils.instantiate(cfg.method.loader_partial)
     loader_train = loader_partial(dataset_train)

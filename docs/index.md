@@ -76,4 +76,6 @@ None yet.
 
 ## Dataset records (`datasets/`)
 
-None yet.
+| Document | Status | What it answers |
+|---|---|---|
+| [`datasets/lorenz63.md`](datasets/lorenz63.md) | current | how the Lorenz63 files of the training configuration were generated, and how training standardizes and noises them |
