@@ -19,7 +19,7 @@ The submission state is kept by the tag `iclr2027-submission` at `3b12b0d`, the 
 behind the ICLR 2027 submission that was withdrawn on 2026-11-13. The repository is free to
 change behind it.
 
-## Branch 1: `conventions` (current)
+## Branch 1: `conventions` (merged on 2026-11-30)
 
 The working conventions of UniversalForceReconstruction, ported to this repository. The
 branch is planned in [`plans/2026-11-30-conventions.md`](plans/2026-11-30-conventions.md),
@@ -34,7 +34,7 @@ and its change document is
 | 3 | Add `CLAUDE.md`, the `implementer` agent, the Claude hooks and rules, and the `docs/` tree |
 | 4 | Write the documents of the branch, then stop for Joon's review |
 
-## Branch 2: `prune-and-fold`
+## Branch 2: `prune-and-fold` (current)
 
 Created from `master` after Joon has merged `conventions`, and planned in the same
 document. It deletes the code that the paper no longer needs and folds the three
