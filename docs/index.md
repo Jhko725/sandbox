@@ -1,0 +1,74 @@
+---
+type: index
+status: current
+updated: 2026-11-30
+---
+
+# Documentation index
+
+Start here and read only what the task needs. Every document under `docs/` is listed
+below with its status, one section per document type. The form of each type, the
+frontmatter every document opens with and what its status means are in
+[`document-conventions.md`](document-conventions.md).
+
+## Read first
+
+| Document | Type | Status | What it answers |
+|---|---|---|---|
+| [`architecture.md`](architecture.md) | architecture | current | the module map, the method core and the data flow of a training run |
+| [`roadmap.md`](roadmap.md) | roadmap | current | the single current plan, branch by branch, with the Done ledger |
+| [`glossary.md`](glossary.md) | glossary | current | the one name, symbol and code name of every quantity of the method |
+| [`coding-standards.md`](coding-standards.md) | reference | current | the tiers, the scope, rules R1 to R9, the containers, the checks, and the deliberate exceptions |
+| [`document-conventions.md`](document-conventions.md) | reference | current | what each type of document is for, the form it takes, and the checks |
+| [`references.md`](references.md) | reference | current | the bibliography, generated from `references.bib` |
+
+## Findings and verification
+
+| Document | Type | Status | What it answers |
+|---|---|---|---|
+| [`findings.md`](findings.md) | findings | current | what was discovered that bears on a reported result |
+| [`verification.md`](verification.md) | verification | current | which test and oracle carry each numerical claim |
+
+## Design documents (`design/`)
+
+None yet.
+
+## Decision records (`decisions/`)
+
+### In force
+
+None yet.
+
+### Superseded
+
+None yet.
+
+## Guides (`guides/`)
+
+None yet.
+
+## Change documents (`changes/`)
+
+| Branch | Document | Status |
+|---|---|---|
+| `conventions` | [`2026-11-30-conventions.md`](changes/2026-11-30-conventions.md) | in-progress |
+
+## Plans (`plans/`)
+
+| Branch | Document | Status | What it plans |
+|---|---|---|---|
+| `conventions`, `prune-and-fold` | [`2026-11-30-conventions.md`](plans/2026-11-30-conventions.md) | planned | the conventions of UniversalForceReconstruction, then the deletions and the fold into `neighborwatch` |
+
+## Paper records (`papers/`)
+
+| Document | Status | What it answers |
+|---|---|---|
+| [`papers/watch-your-neighbors.md`](papers/watch-your-neighbors.md) | current | what produces each figure of *Watch Your Neighbors*, and where the draft and the code disagree |
+
+## Experiment reports (`experiments/`)
+
+None yet.
+
+## Dataset records (`datasets/`)
+
+None yet.
