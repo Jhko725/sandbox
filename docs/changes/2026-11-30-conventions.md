@@ -221,13 +221,13 @@ commit after it passes.
 
 | Change | Thoughts | Modifications |
 |---|---|---|
-| `scripts/checks/check_references.py` — a key whose surname is a venue in `VENUES` (`ICLR`, `ICML`, `NeurIPS`) is skipped. | | |
-| `docs/document-conventions.md` — § References says that a conference with a year is not a key. | | |
-| `docs/coding-standards.md` — the row of `check-references` names the venue exception. | | |
-| `docs/roadmap.md` — "the ICLR 2027 submission" written plainly. | | |
-| `docs/papers/watch-your-neighbors.md` — "the ICLR 2027 submission" and "reviewer maHS, ICLR 2027" written plainly. | | |
-| `docs/changes/2026-11-30-conventions.md` — *Design* gains the round 2 decision, and *Open issues* loses the item it settles. | | |
-| `packages/dynamical_systems/src/dynamical_systems/linalg.py` — the Gram-Schmidt docstring cites Björck 1994, Laplace 1816 and Schmidt 1908 by key, and its own reference list is removed. | | |
-| `packages/dynamical_systems/src/dynamical_systems/metrics/measure_distances.py` — the docstring of `sinkhorn_divergence` cites Schiff et al. 2024 by key. | | |
-| `docs/references.bib` — four entries added: Schiff et al. 2024, Björck 1994, Laplace 1816, Schmidt 1908. | | |
-| `docs/references.md` — regenerated. | | |
+| `scripts/checks/check_references.py` — a key whose surname is a venue in `VENUES` (`ICLR`, `ICML`, `NeurIPS`) is skipped. | Confirmed | None |
+| `docs/document-conventions.md` — § References says that a conference with a year is not a key. | Confirmed | None |
+| `docs/coding-standards.md` — the row of `check-references` names the venue exception. | Confirmed | None |
+| `docs/roadmap.md` — "the ICLR 2027 submission" written plainly. | Confirmed | None |
+| `docs/papers/watch-your-neighbors.md` — "the ICLR 2027 submission" and "reviewer maHS, ICLR 2027" written plainly. | Confirmed | None |
+| `docs/changes/2026-11-30-conventions.md` — *Design* gains the round 2 decision, and *Open issues* loses the item it settles. | Confirmed | None |
+| `packages/dynamical_systems/src/dynamical_systems/linalg.py` — the Gram-Schmidt docstring cites Björck 1994, Laplace 1816 and Schmidt 1908 by key, and its own reference list is removed. | Confirmed | None |
+| `packages/dynamical_systems/src/dynamical_systems/metrics/measure_distances.py` — the docstring of `sinkhorn_divergence` cites Schiff et al. 2024 by key. | Confirmed | None |
+| `docs/references.bib` — four entries added: Schiff et al. 2024, Björck 1994, Laplace 1816, Schmidt 1908. | Confirmed | None |
+| `docs/references.md` — regenerated. | Confirmed | None |

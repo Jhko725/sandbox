@@ -144,35 +144,35 @@ other systems, the analysis scripts, or a GPU.
 
 | Change | Thoughts | Modifications |
 |---|---|---|
-| `docs/changes/2026-11-30-prune-and-fold.md` — this document, opened as a draft; units 6 and 7: their rows; unit 8: completed, status `landed`. | | |
-| `docs/index.md` — the change document of `prune-and-fold` listed, and the one of `conventions` shown as `merged`; unit 8: ADR-0001 listed, this document `landed`, the plan `executed`. | | |
-| `docs/roadmap.md` — `conventions` marked merged, and `prune-and-fold` marked current; unit 8: units 5 to 7 appended to the Done ledger. | | |
-| `docs/changes/2026-11-30-conventions.md` — status `merged`; the three `[unconfirmed]` markers of its round 2 replaced by Joon's confirmation of 2026-11-30. | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/pushforward.py` — method core. Deleted (unit 6 item 1); its only reader was `PushforwardMatchingMSE`. | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/loss_functions.py` — method core. `tangent_evolution_matrix`, `TangentEvolutionMatchingMSE` and `PushforwardMatchingMSE` deleted with the imports that only they used (item 2); the `multiterm` field, argument and branch of `JacobianMatchingMSE` deleted, so it returns the weighted sum (item 3). | | |
-| `src/neighborwatch/neighborhood/neighborhood.py` — method core. Unit 7 moved it here from `packages/dynamics_discovery/src/dynamics_discovery/neighborhood/` and renamed its imports; unit 6: The `multiterm` fields, arguments and branches deleted, so both losses return the weighted sum (item 3); the `jet` import and `use_taylor_mode` deleted, and the branch of `NeuralNeighborhoodFlow.rhs` replaced by the body of its `else` (item 6). | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/training/` — `multiterm.py` deleted with its export in `__init__.py` (item 3). | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/models/` — `latent_rnn.py`, `ode_model.py` and `AbstractLatentDynamicsModel` of `abstract.py` deleted, with their exports in `__init__.py` (items 4 and 5). | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/nn/` — deleted (item 4); its only reader was `models/latent_rnn.py`. | | |
-| `packages/dynamics_discovery/src/dynamics_discovery/io.py` — `save_model`, `save_model_eqx` and `load_model_eqx` deleted with the imports that only they used (item 8, assumption A5); the docstring of `load_model` names `training/base.py` as the writer of its checkpoints, in place of the deleted `save_model`. | | |
-| `packages/dynamical_systems/src/dynamical_systems/utils.py` — deleted, since nothing read it (item 8). | | |
-| `scripts/training/configs/training/multiterm.yaml` — deleted with `MultitermTrainer` (item 3). | | |
-| `scripts/training/configs/model/` — `latent_rnn.yaml` and `latent_lstm.yaml` deleted with the recurrent models (item 4), and `neuralode_fixed.yaml` deleted (item 7). | | |
-| `scripts/training/configs/method/` — the `use_taylor_mode` line of `neighborhood.yaml` and `efficient_neighborhood.yaml` deleted (item 6). | | |
-| `src/neighborwatch/` — the three packages folded into one with `git mv`: the modules of `dynamical_systems`, `dynamics_discovery` and `matplotlib_utils` (now `plotting/`) moved with only their import lines changed (unit 7 items 1 and 3); the method core (`neighborhood/`, `loss_functions.py`) changed in import lines only; `ruff` reordered five import blocks (first-party names moved); `metrics/__init__.py` is the one of `dynamical_systems`, `__init__.py` is empty, one `py.typed`; the docstring of `plotting/styles/__init__.py` names `neighborwatch.plotting.styles`. | | |
-| `packages/` — deleted: the three `pyproject.toml` files, the three empty READMEs, the empty `__init__.py` of `dynamics_discovery/utils` and of `dynamics_discovery/metrics`, the second `py.typed`. | | |
-| `pyproject.toml` — one project `neighborwatch` with the union of the four dependency lists, `hatchling`, the `cuda` extra kept, the workspace and source tables removed (item 5); the comment of `[tool.codespell]` names `neighborwatch/transforms/tranformed.py`. | | |
-| `uv.lock` — regenerated; the only changes are the removed workspace members and the project renamed. | | |
-| `tests/test_imports.py` — imports every module of `neighborwatch` (item 6). | | |
-| `tests/test_metrics_statistical.py` — moved from `packages/dynamical_systems/tests/`; import path changed. | | |
-| `scripts/` — import lines of the analysis and generation scripts, the `_target_` lines of the configs under `scripts/training/configs/` and `scripts/data_generation/configs/` (items 3 and 4), and `scripts/checks/check_dependencies.py`, which drops the `packages/` paths (item 6). | | |
-| `docs/architecture.md` — unit 7: the module map of `src/neighborwatch/`, with the deleted modules gone; unit 8: the link to ADR-0001. | | |
-| `docs/decisions/0001-package-layout.md` — unit 8: ADR-0001, one package `neighborwatch` with the subpackage names kept. | | |
-| `docs/plans/2026-11-30-conventions.md` — unit 8: status `executed`; the body is unchanged. | | |
-| `docs/findings.md` — unit 8: one dated line gives the paths of F5 to F10 after the fold. | | |
-| `docs/papers/watch-your-neighbors.md` — unit 8: the code paths of the open differences follow the fold. | | |
-| `docs/glossary.md` — unit 8: the code names point at `src/neighborwatch`, with the line numbers after the deletions. | | |
-| `docs/verification.md` — unit 8: the numerical test is named at its new path. | | |
-| `docs/coding-standards.md` — unit 8: the clean scope names `src/neighborwatch`. | | |
-| `CLAUDE.md` — unit 8: the repository facts and rule R1 name the single package. | | |
-| `.claude/agents/implementer.md` — unit 8: the method core is named at its new path. | | |
+| `docs/changes/2026-11-30-prune-and-fold.md` — this document, opened as a draft; units 6 and 7: their rows; unit 8: completed, status `landed`. | Confirmed | None |
+| `docs/index.md` — the change document of `prune-and-fold` listed, and the one of `conventions` shown as `merged`; unit 8: ADR-0001 listed, this document `landed`, the plan `executed`. | Confirmed | None |
+| `docs/roadmap.md` — `conventions` marked merged, and `prune-and-fold` marked current; unit 8: units 5 to 7 appended to the Done ledger. | Confirmed | None |
+| `docs/changes/2026-11-30-conventions.md` — status `merged`; the three `[unconfirmed]` markers of its round 2 replaced by Joon's confirmation of 2026-11-30. | Review complete, all good. Had done them before, but must have gotten lost during my blunder when merging the old branch into master. | Filled in the round 2 review cells. |
+| `packages/dynamics_discovery/src/dynamics_discovery/pushforward.py` — method core. Deleted (unit 6 item 1); its only reader was `PushforwardMatchingMSE`. | Confirmed | None |
+| `packages/dynamics_discovery/src/dynamics_discovery/loss_functions.py` — method core. `tangent_evolution_matrix`, `TangentEvolutionMatchingMSE` and `PushforwardMatchingMSE` deleted with the imports that only they used (item 2); the `multiterm` field, argument and branch of `JacobianMatchingMSE` deleted, so it returns the weighted sum (item 3). | Confirmed | None |
+| `src/neighborwatch/neighborhood/neighborhood.py` — method core. Unit 7 moved it here from `packages/dynamics_discovery/src/dynamics_discovery/neighborhood/` and renamed its imports; unit 6: The `multiterm` fields, arguments and branches deleted, so both losses return the weighted sum (item 3); the `jet` import and `use_taylor_mode` deleted, and the branch of `NeuralNeighborhoodFlow.rhs` replaced by the body of its `else` (item 6). | Confirmed | None |
+| `packages/dynamics_discovery/src/dynamics_discovery/training/` — `multiterm.py` deleted with its export in `__init__.py` (item 3). | Confirmed | None |
+| `packages/dynamics_discovery/src/dynamics_discovery/models/` — `latent_rnn.py`, `ode_model.py` and `AbstractLatentDynamicsModel` of `abstract.py` deleted, with their exports in `__init__.py` (items 4 and 5). | Confirmed | None |
+| `packages/dynamics_discovery/src/dynamics_discovery/nn/` — deleted (item 4); its only reader was `models/latent_rnn.py`. | Confirmed | None |
+| `packages/dynamics_discovery/src/dynamics_discovery/io.py` — `save_model`, `save_model_eqx` and `load_model_eqx` deleted with the imports that only they used (item 8, assumption A5); the docstring of `load_model` names `training/base.py` as the writer of its checkpoints, in place of the deleted `save_model`. | Confirmed | None |
+| `packages/dynamical_systems/src/dynamical_systems/utils.py` — deleted, since nothing read it (item 8). | Confirmed | None |
+| `scripts/training/configs/training/multiterm.yaml` — deleted with `MultitermTrainer` (item 3). | Confirmed | None |
+| `scripts/training/configs/model/` — `latent_rnn.yaml` and `latent_lstm.yaml` deleted with the recurrent models (item 4), and `neuralode_fixed.yaml` deleted (item 7). | Confirmed | None |
+| `scripts/training/configs/method/` — the `use_taylor_mode` line of `neighborhood.yaml` and `efficient_neighborhood.yaml` deleted (item 6). | Confirmed | None |
+| `src/neighborwatch/` — the three packages folded into one with `git mv`: the modules of `dynamical_systems`, `dynamics_discovery` and `matplotlib_utils` (now `plotting/`) moved with only their import lines changed (unit 7 items 1 and 3); the method core (`neighborhood/`, `loss_functions.py`) changed in import lines only; `ruff` reordered five import blocks (first-party names moved); `metrics/__init__.py` is the one of `dynamical_systems`, `__init__.py` is empty, one `py.typed`; the docstring of `plotting/styles/__init__.py` names `neighborwatch.plotting.styles`. | Confirmed | None |
+| `packages/` — deleted: the three `pyproject.toml` files, the three empty READMEs, the empty `__init__.py` of `dynamics_discovery/utils` and of `dynamics_discovery/metrics`, the second `py.typed`. | Confirmed | None |
+| `pyproject.toml` — one project `neighborwatch` with the union of the four dependency lists, `hatchling`, the `cuda` extra kept, the workspace and source tables removed (item 5); the comment of `[tool.codespell]` names `neighborwatch/transforms/tranformed.py`. | Let's fix the typo and its dependencies | Changed to transformed.py. Fixing other breakages deferred to Claude. |
+| `uv.lock` — regenerated; the only changes are the removed workspace members and the project renamed. | Confirmed | None |
+| `tests/test_imports.py` — imports every module of `neighborwatch` (item 6). | Confirmed | None |
+| `tests/test_metrics_statistical.py` — moved from `packages/dynamical_systems/tests/`; import path changed. | Confirmed | None |
+| `scripts/` — import lines of the analysis and generation scripts, the `_target_` lines of the configs under `scripts/training/configs/` and `scripts/data_generation/configs/` (items 3 and 4), and `scripts/checks/check_dependencies.py`, which drops the `packages/` paths (item 6). | Confirmed | None |
+| `docs/architecture.md` — unit 7: the module map of `src/neighborwatch/`, with the deleted modules gone; unit 8: the link to ADR-0001. | Confirmed | None |
+| `docs/decisions/0001-package-layout.md` — unit 8: ADR-0001, one package `neighborwatch` with the subpackage names kept. | Confirmed | None |
+| `docs/plans/2026-11-30-conventions.md` — unit 8: status `executed`; the body is unchanged. | Confirmed | None |
+| `docs/findings.md` — unit 8: one dated line gives the paths of F5 to F10 after the fold. | Confirmed | Confirmed the new findings and removed the unconfirmed markers. Agree on all. |
+| `docs/papers/watch-your-neighbors.md` — unit 8: the code paths of the open differences follow the fold. | Confirmed | None |
+| `docs/glossary.md` — unit 8: the code names point at `src/neighborwatch`, with the line numbers after the deletions. | Confirmed. Confirmed most of the terms as well. Don't like propagator and discrepancy. Both are too generic. | [unconfirmed] markers removed for resolved items. To be discussed. |
+| `docs/verification.md` — unit 8: the numerical test is named at its new path. | Confirmed | None |
+| `docs/coding-standards.md` — unit 8: the clean scope names `src/neighborwatch`. | Confirmed | None |
+| `CLAUDE.md` — unit 8: the repository facts and rule R1 name the single package. | Confirmed | None |
+| `.claude/agents/implementer.md` — unit 8: the method core is named at its new path. | Confirmed | None |

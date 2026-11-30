@@ -18,13 +18,13 @@ confirmed any of them.
 
 | Term | Symbol | Code name | Definition | Avoid |
 |---|---|---|---|---|
-| center | $u_j^i$ | `u0` in `NeighborhoodMSELoss.propagate_neighborhood` (`:303`) | A data point around which a neighborhood is built; its trajectory is evolved with the Neural ODE itself. [unconfirmed] | "center point", "sample point", "anchor" |
-| neighbor | $u_{j_k}^{i_k}$ | `u_neigh0`; `u_nn_data` in a batch (`:343`) | A data point inside the annulus of a center, drawn at random from the points that the adjacency matrix lists for it. [unconfirmed] | "nearest neighbor", "neighboring point" |
-| displacement | $\omega^k$ | `du0` (`:327`) | The vector from a center to one of its neighbors, which the propagator evolves in time. [unconfirmed] | "perturbation", "separation", "to-neighbor displacement" |
-| annulus | — | `within_range` in `NeighborhoodSegmentLoader._build_adjacency_matrix` (`:147`) | The set of points whose distance from a center lies between the inner radius and the outer radius. [unconfirmed] | "ball", "shell" |
-| inner radius | $r_{\min}$ | `r_min`; `find_r_min` in `radius_selection.py:35` | The smaller radius of the annulus, a multiple of the noise standard deviation estimated from the data. [unconfirmed] | "minimum radius", "cutoff" |
-| outer radius | $r_{\max}$ | `r_max`; `find_r_max` in `radius_selection.py:59` | The larger radius of the annulus, chosen so that an annulus holds a set fraction of the points on average. [unconfirmed] | "maximum radius" |
-| neighborhood | $U_{(i,j)}$ | the row of a center in `AdjacencyMatrix` | A center together with the neighbors in its annulus. [unconfirmed] | "cover set", "local covering set" |
-| propagator | — | `NeighborhoodMSELoss.propagate_neighborhood` (`:303`); `NeuralNeighborhoodFlow` (`:207`) | The rule that evolves a neighborhood under the model: the second-order Taylor system of the paper's Eq. 7, or one exact solve per neighbor. [unconfirmed] | "Taylor flow", "neighborhood flow" |
-| discrepancy | $\ell$ | `maximum_mean_discrepancy` in `metrics/measure_distances.py:8` | The squared maximum mean discrepancy between the predicted and the observed evolved neighbors of one center at one time. [unconfirmed] | "distance", "divergence", "neighborhood error" |
-| trajectory term | $\mathcal L_{\mathrm{traj}}$ | `loss_traj` (`:371`) | The mean squared error between the predicted and the observed trajectories of the centers. [unconfirmed] | "MSE loss", "vanilla loss" |
+| center | $u_j^i$ | `u0` in `NeighborhoodMSELoss.propagate_neighborhood` (`:303`) | A data point around which a neighborhood is built; its trajectory is evolved with the Neural ODE itself. | "center point", "sample point", "anchor" |
+| neighbor | $u_{j_k}^{i_k}$ | `u_neigh0`; `u_nn_data` in a batch (`:343`) | A data point inside the annulus of a center, drawn at random from the points that the adjacency matrix lists for it. | "nearest neighbor", "neighboring point" |
+| displacement | $\omega^k$ | `du0` (`:327`) | The vector from a center to one of its neighbors, which the propagator evolves in time. | "perturbation", "separation", "to-neighbor displacement" |
+| annulus | — | `within_range` in `NeighborhoodSegmentLoader._build_adjacency_matrix` (`:147`) | The set of points whose distance from a center lies between the inner radius and the outer radius. | "ball", "shell" |
+| inner radius | $r_{\min}$ | `r_min`; `find_r_min` in `radius_selection.py:35` | The smaller radius of the annulus, a multiple of the noise standard deviation estimated from the data. | "minimum radius", "cutoff" |
+| outer radius | $r_{\max}$ | `r_max`; `find_r_max` in `radius_selection.py:59` | The larger radius of the annulus, chosen so that an annulus holds a set fraction of the points on average. | "maximum radius" |
+| neighborhood | $U_{(i,j)}$ | the row of a center in `AdjacencyMatrix` | A center together with the neighbors in its annulus. | "cover set", "local covering set" |
+| propagator [unconfirmed] | — | `NeighborhoodMSELoss.propagate_neighborhood` (`:303`); `NeuralNeighborhoodFlow` (`:207`) | The rule that evolves a neighborhood under the model: the second-order Taylor system of the paper's Eq. 7, or one exact solve per neighbor. | "Taylor flow", "neighborhood flow" |
+| discrepancy [unconfirmed] | $\ell$ | `maximum_mean_discrepancy` in `metrics/measure_distances.py:8` | The squared maximum mean discrepancy between the predicted and the observed evolved neighbors of one center at one time. | "distance", "divergence", "neighborhood error" |
+| trajectory loss | $\mathcal L_{\mathrm{traj}}$ | `loss_traj` (`:371`) | The mean squared error between the predicted and the observed trajectories of the centers. | "MSE loss", "vanilla loss" |
