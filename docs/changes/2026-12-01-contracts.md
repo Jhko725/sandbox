@@ -83,6 +83,38 @@ nothing else in the two files changed:
 - Lorenz96 had no hand-written Jacobian; `tests/oracles.py` gains one, written by
   index.
 
+**Unit 2, method core (R1).** The call sites of `model.solve` became
+`model.predict(ts[:1], u[:1], ts)`: three in `loss_functions.py` and four in
+`neighborhood/neighborhood.py`, two of which the plan's item 2.5 did not list (the
+`filter_vmap` over `model.solve` in `NeighborhoodMSELoss.__call__` and in
+`EfficientNeighborhoodMSELoss.__call__`). `NeuralNeighborhoodFlow` lost its four solver
+properties and reads `self.ode.solver`. Every call dropped the `args` and `**kwargs`
+that it forwarded, since `predict` takes neither.
+
+**Unit 2, one behavior that changed. [unconfirmed]** A prediction uses the model's own
+`SolverConfig`, so two explicit step bounds are gone. The exact neighbor solve of
+`NeighborhoodMSELoss.propagate_neighborhood` passed `max_steps=32768`, and
+`misc.solve_batch` passed `max_steps=None`; both now have the model's bound, 4096 in
+`neuralode.yaml`. A converged solve gives the same values; a solve that needs more
+steps raises where it used to finish. No method file selects the exact neighbor solve.
+`NeuralNeighborhoodFlow.solve` keeps the caller's `max_steps=8192` until unit 6. Joon
+decides whether the exact neighbor solve keeps a larger bound, by `max_steps` in
+`neuralode.yaml` or by a second `SolverConfig`.
+
+**Unit 2, decisions taken in the unit. [unconfirmed]**
+
+- `build_neural_ode` takes `key` as an integer seed, and `build_mlp` takes a PRNG key.
+  The run name of `training/vanilla.yaml` and the glob of `misc.load_experiment` read
+  the integer `key` of the model configuration, so a key object there would have
+  reached files outside the unit. The network is the old constructor's for the same
+  seed.
+- `predict` solves at the last context time followed by the target times and drops the
+  first row.
+- `context_length` of `NeuralODE` is a static keyword-only field with the default 1,
+  which is the form ty accepts; `NeuralODE` also carries a static `dim`.
+- The evidence grep of item 2.1 prints `SolverConfig.stepsize_controller`, which its
+  pattern `def step` matches; the `step` method is gone.
+
 **The clean scope during the branch (A3). [unconfirmed]** `continuous` joined in unit
 1. A directory that still holds a file of the old code joins file by file, and as a
 directory in the unit that deletes the old file.
@@ -102,6 +134,13 @@ The baseline at `eda16b7`, run in this session on 2026-12-01:
 The implementer compared old and new code in a worktree at `97c5d72`: `solve_ode` on
 Lorenz63, `lyapunov_gr`, `NeuralODE.solve` and the Jacobian of Rossler79 are
 bit-identical.
+
+**Unit 2** (`92cd25a`). `uv run just test dev tests/test_models.py` gives `4 passed`;
+the fast tier gives `19 passed` at the `dev` and at the `default` profile;
+`uv run pytest tests/test_training_bridge.py -m slow --hypothesis-profile=dev` gives
+`4 passed` in 57 s. The bridge test builds each method from its YAML and overrides the
+batch size (64), the loader cache path of `efficient_neighborhood`, the launcher, and
+the run settings of the test.
 
 ## Open issues
 
