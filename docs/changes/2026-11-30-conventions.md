@@ -113,6 +113,20 @@ prose. The copy now differs from UniversalForceReconstruction at this rule, and 
 same change is owed there so that the two repositories keep one check. Reverting it is
 one `git revert`.
 
+**Round 2: the docstring citations move to the bibliography.** Joon asked for this in
+his review of `docs/references.bib`. Two docstrings outside the method core carried
+their own reference lists: the Gram-Schmidt function of `dynamical_systems/linalg.py`
+and `sinkhorn_divergence` of `dynamical_systems/metrics/measure_distances.py`. Each now
+cites by key, and `docs/references.bib` gains four entries. Three choices were made
+without Joon:
+
+- The entries for Schiff et al. 2024 and Björck 1994 were checked against the publishers' records. The entries for Laplace 1816 and Schmidt 1908 follow the docstring's own list with its transcription errors corrected ("Thiorie", "Courtier", "Pulermo"), and were not checked against the originals. [unconfirmed]
+- The docstring said that classical Gram-Schmidt "came later [2]", where [2] was Laplace again. The sentence now cites Schmidt 1908, the list's third entry, which nothing else cited. [unconfirmed]
+- The links to source code that the docstrings give (TensorFlow Probability, swirl-dynamics, DynaMix, ChaosRNN, dysts, optax, ConFIG) stay as links, since they name code and not a work with an author and a year. The citations in `models/latent_rnn.py` and `training/multiterm.py` are left alone, because unit 6 deletes both files. [unconfirmed]
+
+`check_references.py` does not read `packages/`, so nothing checks these keys until
+unit 7 moves the modules under `src/neighborwatch`.
+
 ## Bugs fixed
 
 None. The repairs of `cd09405` and of unit 2, item 9, change no behavior.
@@ -213,3 +227,7 @@ commit after it passes.
 | `docs/roadmap.md` — "the ICLR 2027 submission" written plainly. | | |
 | `docs/papers/watch-your-neighbors.md` — "the ICLR 2027 submission" and "reviewer maHS, ICLR 2027" written plainly. | | |
 | `docs/changes/2026-11-30-conventions.md` — *Design* gains the round 2 decision, and *Open issues* loses the item it settles. | | |
+| `packages/dynamical_systems/src/dynamical_systems/linalg.py` — the Gram-Schmidt docstring cites Björck 1994, Laplace 1816 and Schmidt 1908 by key, and its own reference list is removed. | | |
+| `packages/dynamical_systems/src/dynamical_systems/metrics/measure_distances.py` — the docstring of `sinkhorn_divergence` cites Schiff et al. 2024 by key. | | |
+| `docs/references.bib` — four entries added: Schiff et al. 2024, Björck 1994, Laplace 1816, Schmidt 1908. | | |
+| `docs/references.md` — regenerated. | | |
