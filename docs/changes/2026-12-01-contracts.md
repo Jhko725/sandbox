@@ -115,6 +115,31 @@ decides whether the exact neighbor solve keeps a larger bound, by `max_steps` in
 - The evidence grep of item 2.1 prints `SolverConfig.stepsize_controller`, which its
   pattern `def step` matches; the `step` method is gone.
 
+**Unit 3, decisions taken in the unit. [unconfirmed]**
+
+- `load_view(train_path, *, num_trajectories, noise_level, noise_seed)` takes keyword
+  arguments and no settings type. `num_trajectories=None` means every trajectory of
+  the file, and the view records the resolved count; `train_baselines.py` passes
+  `None`, since the data configuration has no count.
+- `add_noise(noise_std, *, seed)` takes an absolute standard deviation, scalar or per
+  coordinate, and not a ratio to the dataset's own. `apply_view` needs it to add noise
+  at `noise_level` times one to a split whose standard deviation is not 1. On the
+  training set the two agree to rounding.
+- `standardize(coordinates)` with `Coordinates.of(dataset)` replaces `standardize()`,
+  `apply_transform` and `destandardize`, which nothing else called.
+- `content_hash` is the hash of the arrays that an instance holds, computed in
+  `__post_init__`. The view keeps the hash of the clean file, and `Coordinates.source`
+  the hash of the clean set that the statistics came from.
+- `from_hdf5` checks the hash on the whole file and then applies `time_slice`.
+- The four containers have `eq=False`, since NumPy fields make a generated `__eq__`
+  ambiguous; two views are compared by `digest()`.
+- `generate_ode_dataset` checks that exactly one of `n_data` and `u0` is given; the
+  former `match` let both be `None`.
+- The analysis scripts keep their order (noise, then statistics of the noisy training
+  set) and write out the old default `seed=0`.
+- `tests/conftest.py`: the jaxtyping hook strips `.py` from a file entry of the clean
+  list. Without it a file entry was never instrumented.
+
 **The clean scope during the branch (A3). [unconfirmed]** `continuous` joined in unit
 1. A directory that still holds a file of the old code joins file by file, and as a
 directory in the unit that deletes the old file.
@@ -142,12 +167,33 @@ the fast tier gives `19 passed` at the `dev` and at the `default` profile;
 batch size (64), the loader cache path of `efficient_neighborhood`, the launcher, and
 the run settings of the test.
 
+**Unit 3** (`aaafe4b`). `uv run just test dev tests/test_dataset_identity.py` gives
+`12 passed`; the fast tier gives `31 passed` at the `dev` and at the `default` profile;
+the bridge test gives `4 passed`. The identity test uses 8 Lorenz63 trajectories of
+2000 points, the size at which its 5-sigma bound detects noise 1.5 times too large.
+
 ## Open issues
 
 - `analysis/lyapunov.py:199` has a default `key=jax.random.PRNGKey(0)` and
   `data/utils.py:20` a default `seed: int = 0`, both against R12. Unit 1 did not cover
   them; `data/utils.py` is in the scope of unit 3, and `analysis/lyapunov.py` is out of
   the scope of this branch.
+
+- **The noise of two splits is the same array.** `apply_view` draws with
+  `view.noise_seed` unchanged, and the validation file has the shape of the training
+  file, so both splits get the same noise array. The analysis scripts already did so
+  between training and test. One fix is to derive each split's seed from the noise seed
+  and the split's clean content hash. Joon decides.
+- **Sampling intervals.** `docs/datasets/lorenz63.md` § 5 notes that each split
+  estimates its own period, so the three files may differ in sampling interval, and
+  that the analysis configurations read `./data/lorenz63_large*.hdf5`, whose origin
+  the repository does not record. Neither is a finding yet.
+- **Resume note, 2026-12-01.** Units 0 to 3 are on the branch (`97c5d72`, `e4d20ca`,
+  `92cd25a`, `aaafe4b`, each followed by a commit of this document). The orchestrator
+  stopped for Joon's review after unit 3, as section 9 of the plan says. Next is unit
+  4. Its brief should carry: the forced-edit rule for method-core files, the two ty
+  limits of unit 1, file entries for the clean scope while `neighborhood.py` lives,
+  and the dataset as a frozen dataclass of NumPy arrays.
 
 ## Review notes
 
