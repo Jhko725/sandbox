@@ -25,6 +25,7 @@ dependencies = [
     "matplotlib-utils",
     "more-itertools>=10.7.0",
     "numpy>=2.3.2",
+    "omegaconf>=2.3.0",
     "optax>=0.2.5",
     "orbax-checkpoint>0.5.0",
     "ott-jax>=0.5.1",
@@ -46,25 +47,100 @@ matplotlib-utils = { workspace = true }
 dynamical-systems = { workspace = true }
 dynamics-discovery = { workspace = true }
 
+# The clean scope of rule R6, held here once: `just check`'s ty call, tests/conftest.py's
+# jaxtyping import hook, check_containers.py and check_docstrings.py read this list with
+# tomllib. Ruff's D and C901 rules (per-file-ignores below) cannot read it and carry a
+# copy. Everything else is importable and otherwise untouched until a later branch
+# rewrites or deletes it; a module joins this list in the branch that rewrites it. A
+# listed path that does not exist yet is skipped.
+[tool.neighborwatch]
+clean = [
+    "tests",
+    "scripts/checks",
+    "scripts/docs",
+]
+
 [tool.ruff]
-extend-include = ["*.ipynb"]
+line-length = 88  # ruff's default; pinned so editors with other profiles agree
+# The notebooks, which no check of this repository touches.
+extend-exclude = ["notebooks"]
 src = []
 fix = true
 
 [tool.ruff.lint]
 fixable = ["I001", "F401"]
 ignore = ["E402", "E721", "E731", "E741", "F722"]
-select = ["E", "F", "I001"]
+# TID251 enforces banned-api below. W605 rejects an invalid escape, such as LaTeX's
+# "\Phi" in a docstring that is not raw, which Python only reports as a SyntaxWarning.
+# D100-D103 require a docstring on every public module, class, method and function of
+# the clean scope; the content rules are in docs/coding-standards.md. C901 bounds the
+# decision points of one function (`if`, loop, `except`, `case`, `and`, `or`).
+select = ["E", "F", "W605", "I001", "TID251", "D100", "D101", "D102", "D103", "C901"]
+
+[tool.ruff.lint.mccabe]
+# Lower than ruff's default of 10, as in the reference repository's standards.
+max-complexity = 8
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"  # the section parser; only the selected D rules run
+
+[tool.ruff.lint.per-file-ignores]
+# The D and C901 rules apply to the clean scope only (R6): everything outside it is
+# exempt. This pattern copies the `clean` list above, which ruff cannot read.
+"!{tests/**,scripts/checks/**,scripts/docs/**}" = ["D", "C901"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"dataclasses.replace".msg = "use copy.replace (Python 3.13, this project's floor)"
 
 [tool.ruff.lint.isort]
 combine-as-imports = true
 lines-after-imports = 2
 order-by-type = false
 
+[tool.ty.environment]
+# The tests import `markdown` from scripts/checks, as the pytest pythonpath below lets
+# them; the check scripts import it from their own directory.
+extra-paths = ["scripts/checks"]
+
 [tool.pytest.ini_options]
-testpaths=["tests"]
+testpaths = ["tests"]
+# --import-mode=importlib puts no test directory on sys.path; this lets the tests import
+# their shared module `helpers`, and `markdown` from scripts/checks.
+pythonpath = ["tests", "scripts/checks"]
+addopts = "-ra --import-mode=importlib --strict-markers"
+markers = [
+    "slow: long-running tests; deselect with -m 'not slow'",
+]
+filterwarnings = [
+    "error::DeprecationWarning:neighborwatch.*",
+    # JAX's compiler uses Python's `random` internally; a draw that triggers a first
+    # compilation trips Hypothesis's detector although no strategy uses `random`.
+    "ignore:Do not use the `random` module inside strategies:hypothesis.errors.HypothesisDeprecationWarning",
+]
+xfail_strict = true
+
+[tool.codespell]
+# The irregular British spellings and typos; scripts/checks/check_spelling.py covers the
+# productive -ise/-isation/-yse families. Each skipped directory is written twice:
+# "./docs/changes" skips it when codespell walks from the root (CI), "docs/changes/*"
+# skips the paths a git hook passes. Skipped: the change documents and the committed
+# plans (history), the notebooks (out of scope), and the data.
+builtin = "clear,en-GB_to_en-US"
+# `tranformed` is the name of the module dynamical_systems/transforms/tranformed.py,
+# which the notebooks import; renaming it would break them.
+ignore-words-list = "tranformed"
+skip = "*.lock,*.ipynb,.git,.venv,*.hdf5,./docs/changes,docs/changes/*,./docs/plans,docs/plans/*,./notebooks,notebooks/*,./data,data/*"
 
 [dependency-groups]
 dev = [
+    "beartype>=0.22.9",
+    "bibtexparser>=2.1.0",
+    "hypothesis>=6.168.3",
+    "markdown-it-py>=3.0.0",
+    "prek>=0.2",
     "pytest>=9.0.2",
+    "pytest-xdist>=3.8.0",
+    "pyyaml>=6.0",
+    "rust-just>=1.59.0",
+    "ty>=0.0.88",
 ]

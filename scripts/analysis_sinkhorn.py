@@ -29,8 +29,7 @@ def main(cfg: DictConfig) -> None:
         .apply_transform(transform)
     )
     idx_long = np.asarray([1, 10, 100, 1000, 10000]) - 1
-    t_norm = np.arange(dataset_test.t.shape[0]) * 0.01
-    t_long, t_long_norm = dataset_test.t[0, idx_long], t_norm[idx_long]
+    t_long = dataset_test.t[0, idx_long]
     u_long_batch = dataset_test.u[:, idx_long]
     del dataset_test
 

@@ -55,7 +55,8 @@ def _infer_step(ckpt_dir: Path) -> int:
     )
     if len(ckpt_step_dirs) > 1:
         warnings.warn(
-            """Given directory contains checkpoints from multiple steps. Returning the largest step."""
+            "Given directory contains checkpoints from multiple steps. "
+            "Returning the largest step."
         )
         print(ckpt_step_dirs)
     return int(ckpt_step_dirs[-1].stem)

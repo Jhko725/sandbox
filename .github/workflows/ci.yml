@@ -1,0 +1,42 @@
+# From UniversalForceReconstruction .github/workflows/ci.yml at b80a341.
+# One job, a sequence of `just` recipes from the justfile, so that a command list is
+# written once and CI runs what a developer runs: the hooks of prek.toml, ty, and the
+# quick suite at the hypothesis `ci` profile, on CPU. ty runs as `uvx ty@latest` on
+# purpose: the checker is young and its rules grow, and we want the code clean against
+# the newest one. The local `just check` uses the pinned dev-group copy; when CI goes
+# red on a rule the local run does not show, `uv lock --upgrade-package ty` and fix
+# forward.
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+env:
+  JAX_PLATFORMS: cpu
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv python install 3.13
+      - run: uv sync
+      # JAX's persistent compilation cache, which tests/conftest.py turns on at
+      # ~/.cache/jax: the key ends in the commit so that every run saves what it
+      # compiled, and the restore prefix takes the latest run under the same lock file.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/jax
+          key: jax-${{ github.job }}-${{ hashFiles('uv.lock') }}-${{ github.sha }}
+          restore-keys: jax-${{ github.job }}-${{ hashFiles('uv.lock') }}-
+      - run: uv run just check "uvx ty@latest"
+      - run: uv run just test ci

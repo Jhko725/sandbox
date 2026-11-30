@@ -18,14 +18,7 @@ from einops import rearrange
 from jax.experimental import jet
 from jaxtyping import Array, Bool, Float, Int, PRNGKeyArray, PyTree
 
-from dynamics_discovery.custom_types import FloatScalar, IntScalarLike
-from dynamics_discovery.data import TimeSeriesDataset
-from dynamics_discovery.data.loaders import (
-    AbstractBatching,
-    SegmentLoader,
-)
-
-from ..custom_types import FloatScalar
+from ..custom_types import FloatScalar, IntScalarLike
 from ..data import TimeSeriesDataset
 from ..data.loaders import AbstractBatching, SegmentLoader
 from ..loss_functions import AbstractDynamicsLoss
@@ -451,8 +444,6 @@ class EfficientNeighborhoodMSELoss(NeighborhoodMSELoss):
 
         t_data, u_data, u_nn_data, mask = batch
         u_nn_data = u_nn_data[:, : self.neighbor_traj_length]
-
-        segment_length = u_data.shape[1]
 
         # Solve for neighborhood positions along time
 
