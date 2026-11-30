@@ -5,11 +5,12 @@ import diffrax as dfx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from dynamical_systems.continuous.ode_base import (
+from jaxtyping import Array, Float
+
+from neighborwatch.continuous.ode_base import (
     _infer_stepsize_controller,
     AbstractODE,
 )
-from jaxtyping import Array, Float
 
 from ..custom_types import FloatScalar, PRNGKeyArrayLike
 from .abstract import AbstractDynamicsModel

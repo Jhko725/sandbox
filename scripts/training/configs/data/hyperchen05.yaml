@@ -9,4 +9,4 @@ dataset:
     validation: ./data/take3/hyperchen05_validation.hdf5
     test: ./data/take3/hyperchen05_test.hdf5
   ode:
-    _target_: dynamical_systems.continuous.HyperChen05
+    _target_: neighborwatch.continuous.HyperChen05

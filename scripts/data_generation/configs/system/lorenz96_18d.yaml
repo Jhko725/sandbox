@@ -1,5 +1,5 @@
 ode:
-  _target_: dynamical_systems.continuous.Lorenz96
+  _target_: neighborwatch.continuous.Lorenz96
   dim: 18
 
 rtol: 1e-8

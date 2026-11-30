@@ -1,14 +1,14 @@
 name: "efficient_neighborhood"
 
 loss_fn:
-  _target_: dynamics_discovery.neighborhood.neighborhood.EfficientNeighborhoodMSELoss
+  _target_: neighborwatch.neighborhood.neighborhood.EfficientNeighborhoodMSELoss
   neighbor_traj_length: ${..loader_partial.segment_length}
   weight: 100
   taylor_order: 2
 
 loader_partial:
   _partial_: true
-  _target_: dynamics_discovery.neighborhood.neighborhood.NeighborhoodSegmentLoader
+  _target_: neighborwatch.neighborhood.neighborhood.NeighborhoodSegmentLoader
   segment_length: 11
   num_neighbors: 32
   r_min_kwargs:
@@ -18,7 +18,7 @@ loader_partial:
     target_neighborhood_rel_size: 0.05
     num_sweep: 15
   batch_strategy:
-    _target_: dynamics_discovery.data.loaders.RandomSampleBatching
+    _target_: neighborwatch.data.loaders.RandomSampleBatching
     batch_size: 2048
     random_seed: 0
   efficient_neighborhood: true

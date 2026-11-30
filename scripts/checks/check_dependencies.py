@@ -3,15 +3,12 @@
 
 1. Every top-level package imported under ``src``, ``tests`` or ``scripts`` is declared
    in ``pyproject.toml``: in ``dependencies``, an optional extra, or a dependency
-   group. Until the packages under ``packages/`` are folded into ``src``, the rule also
-   reads ``packages/*/src`` and the ``packages/*/pyproject.toml`` that declare them. An
-   import name is mapped to its distribution through the installed environment
-   (``yaml`` to ``PyYAML``), so a package that arrives only through another one's
-   dependencies fails here. The standard library, the package itself, the import
-   names of the workspace members under ``packages/``, and the modules that ``tests``
-   and ``scripts/checks`` import from their own directories are not packages to
-   declare. `KNOWN_UNDECLARED` lists the exceptions at this commit, each with the unit
-   that removes it.
+   group. An import name is mapped to its distribution through the installed
+   environment (``yaml`` to ``PyYAML``), so a package that arrives only through another
+   one's dependencies fails here. The standard library, the package itself, and the
+   modules that ``tests`` and ``scripts/checks`` import from their own directories are
+   not packages to declare. `KNOWN_UNDECLARED` lists the exceptions at this commit,
+   each with the unit that removes it.
 2. No module under ``src`` imports from ``scripts``, ``notebooks`` or ``tests``.
 
 Only absolute imports name a top-level package.
@@ -33,19 +30,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = "neighborwatch"
-# The workspace members under ``packages/``, each with its own ``pyproject.toml``, which
-# the declared-package rule reads until they are folded into ``src``.
-MEMBERS = tuple(sorted(p.parent for p in ROOT.glob("packages/*/pyproject.toml")))
-SCANNED = (
-    "src",
-    "tests",
-    "scripts",
-    *(member.relative_to(ROOT).joinpath("src").as_posix() for member in MEMBERS),
-)
-MEMBER_MODULES = frozenset(
-    path.name for member in MEMBERS for path in (member / "src").glob("*/")
-)
-"""The import names of the workspace members, exempt as `PACKAGE` is."""
+SCANNED = ("src", "tests", "scripts")
 NOT_FROM_PACKAGE = frozenset({"scripts", "notebooks", "tests"})
 KNOWN_UNDECLARED = {}
 """Undeclared imports allowed at this commit, each with the unit that removes it."""
@@ -122,16 +107,14 @@ def undeclared(
     return ", ".join(sorted(candidates)) or "not installed"
 
 
-def problems(pyprojects: list[dict]) -> Iterator[str]:
-    """Every flagged import, as ``file:line: reason``, against what any of
-    `pyprojects` declares."""
-    known = set().union(*(declared(pyproject) for pyproject in pyprojects))
+def problems(pyproject: dict) -> Iterator[str]:
+    """Every flagged import, as ``file:line: reason``."""
+    known = declared(pyproject)
     distributions = packages_distributions()
     # The top-level modules that need no declaration.
     exempt = {
         *sys.stdlib_module_names,
         PACKAGE,
-        *MEMBER_MODULES,
         *local_modules(),
         *NOT_FROM_PACKAGE,
         *KNOWN_UNDECLARED,
@@ -154,11 +137,8 @@ def problems(pyprojects: list[dict]) -> Iterator[str]:
 
 def main() -> int:
     """Run the two rules over the repository; return the exit code."""
-    pyprojects = [
-        tomllib.loads(path.read_text(encoding="utf-8"))
-        for path in (ROOT / "pyproject.toml", *(m / "pyproject.toml" for m in MEMBERS))
-    ]
-    found = sorted(set(problems(pyprojects)))
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    found = sorted(set(problems(pyproject)))
     for problem in found:
         print(problem)
     print(f"{len(found)} problem(s)")

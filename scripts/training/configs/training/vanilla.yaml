@@ -1,4 +1,4 @@
-_target_: dynamics_discovery.training.VanillaTrainer
+_target_: neighborwatch.training.VanillaTrainer
 optimizer:
   _target_: optax.adabelief
   learning_rate: 2e-3

@@ -6,8 +6,9 @@ from typing import Self
 import equinox as eqx
 import numpy as np
 import xarray as xr
-from dynamical_systems.transforms import Standardize
 from jaxtyping import Float
+
+from neighborwatch.transforms import Standardize
 
 
 class TimeSeriesDataset(eqx.Module):

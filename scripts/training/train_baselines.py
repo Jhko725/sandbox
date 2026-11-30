@@ -1,8 +1,8 @@
 import hydra
 import jax
-from dynamics_discovery.data.dataset import TimeSeriesDataset
-from dynamics_discovery.loss_functions import AbstractDynamicsLoss
-from dynamics_discovery.training.vanilla import VanillaTrainer
+from neighborwatch.data.dataset import TimeSeriesDataset
+from neighborwatch.loss_functions import AbstractDynamicsLoss
+from neighborwatch.training.vanilla import VanillaTrainer
 from omegaconf import DictConfig, OmegaConf
 
 

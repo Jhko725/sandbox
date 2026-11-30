@@ -10,9 +10,9 @@ import orbax.checkpoint as ocp
 import wandb
 from orbax.checkpoint._src.checkpoint_managers.preservation_policy import BestN
 
-from dynamics_discovery.data.loaders import SegmentLoader
-from dynamics_discovery.loss_functions import AbstractDynamicsLoss
-from dynamics_discovery.models.abstract import AbstractDynamicsModel
+from neighborwatch.data.loaders import SegmentLoader
+from neighborwatch.loss_functions import AbstractDynamicsLoss
+from neighborwatch.models.abstract import AbstractDynamicsModel
 
 
 class BaseTrainer(ABC):

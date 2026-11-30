@@ -9,7 +9,7 @@ import jax.numpy as jnp
 import numpy as np
 from jaxtyping import Array, ArrayLike, Float, Int, PyTree
 
-from dynamics_discovery.data.dataset import TimeSeriesDataset
+from neighborwatch.data.dataset import TimeSeriesDataset
 
 
 def get_trajectory_segments(dataset, sample_idx, time_idx, segment_length: int):

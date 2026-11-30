@@ -4,10 +4,11 @@ from typing import Any
 
 import equinox as eqx
 import jax.numpy as jnp
-from dynamical_systems.analysis.jacobian import jacobian
-from dynamical_systems.continuous import AbstractODE
-from dynamical_systems.metrics.measure_distances import maximum_mean_discrepancy
 from jaxtyping import Array, Float, PyTree
+
+from neighborwatch.analysis.jacobian import jacobian
+from neighborwatch.continuous import AbstractODE
+from neighborwatch.metrics.measure_distances import maximum_mean_discrepancy
 
 from .custom_types import FloatScalar
 from .models.abstract import AbstractDynamicsModel

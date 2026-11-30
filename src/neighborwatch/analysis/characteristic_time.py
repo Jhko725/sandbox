@@ -7,7 +7,7 @@ from jaxtyping import Array, Float
 from scipy.signal import find_peaks, peak_prominences
 from tqdm import tqdm
 
-from dynamical_systems.metrics.statistical import (
+from neighborwatch.metrics.statistical import (
     power_spectrum1d,
 )
 

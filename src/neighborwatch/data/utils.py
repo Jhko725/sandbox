@@ -1,9 +1,10 @@
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from dynamical_systems.continuous import AbstractODE, solve_ode
 from jaxtyping import ArrayLike, Float
 from ott.utils import batched_vmap
+
+from neighborwatch.continuous import AbstractODE, solve_ode
 
 from .dataset import TimeSeriesDataset
 

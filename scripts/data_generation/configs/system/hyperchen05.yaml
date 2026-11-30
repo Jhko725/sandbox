@@ -1,5 +1,5 @@
 ode:
-  _target_: dynamical_systems.continuous.HyperChen05
+  _target_: neighborwatch.continuous.HyperChen05
 
 rtol: 1e-8
 atol: 1e-10

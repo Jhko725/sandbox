@@ -4,9 +4,9 @@ import hydra
 import jax
 import jax.numpy as jnp
 import numpy as np
-from dynamical_systems.metrics import sinkhorn
-from dynamics_discovery.data.dataset import TimeSeriesDataset
-from dynamics_discovery.misc import load_experiment, solve_batch
+from neighborwatch.data.dataset import TimeSeriesDataset
+from neighborwatch.metrics import sinkhorn
+from neighborwatch.misc import load_experiment, solve_batch
 from omegaconf import DictConfig
 
 

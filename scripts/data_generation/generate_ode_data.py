@@ -6,10 +6,10 @@ import hydra
 import jax
 import jax.numpy as jnp
 import xarray as xr
-from dynamical_systems.analysis import lyapunov_gr, period_from_average_power_spectrum
-from dynamical_systems.continuous import solve_ode
 from hydra.core.hydra_config import HydraConfig
 from jaxtyping import Array, Float
+from neighborwatch.analysis import lyapunov_gr, period_from_average_power_spectrum
+from neighborwatch.continuous import solve_ode
 from omegaconf import DictConfig
 
 

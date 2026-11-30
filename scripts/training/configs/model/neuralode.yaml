@@ -1,7 +1,7 @@
 defaults:
   - base
 
-_target_: dynamics_discovery.models.NeuralODE
+_target_: neighborwatch.models.NeuralODE
 width: 64
 depth: 3
 activation:

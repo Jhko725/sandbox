@@ -1,15 +1,15 @@
 name: "dyslim"
 loss_fn:
-  _target_: dynamics_discovery.loss_functions.DySLIMLoss
+  _target_: neighborwatch.loss_functions.DySLIMLoss
   lambda_1: 1
   lambda_2: 100
 
 loader_partial:
   _partial_: true
-  _target_: dynamics_discovery.data.loaders.SegmentLoader
+  _target_: neighborwatch.data.loaders.SegmentLoader
   segment_length: 11
   batch_strategy:
-    _target_: dynamics_discovery.data.loaders.RandomSampleBatching
+    _target_: neighborwatch.data.loaders.RandomSampleBatching
     batch_size: 2048
     random_seed: 0
 

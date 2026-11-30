@@ -6,4 +6,4 @@ dataset:
   dim: 3
   loadpath: ./data/rossler76_train.hdf5
   ode:
-    _target_: dynamical_systems.continuous.Rossler76
+    _target_: neighborwatch.continuous.Rossler76

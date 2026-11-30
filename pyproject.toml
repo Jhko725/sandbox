@@ -1,5 +1,5 @@
 [project]
-name = "sandbox"
+name = "neighborwatch"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
@@ -10,19 +10,18 @@ requires-python = ">=3.13"
 dependencies = [
     "colorcet>=3.1.0",
     "diffrax>=0.7.0",
-    "dynamical-systems",
-    "dynamics-discovery",
     "dysts>=0.95",
     "einops>=0.8.1",
     "equinox>=0.13.1",
     "h5netcdf>=1.8.1",
+    "h5py>=3.13.0",
     "hydra-core>=1.3.2",
     "hydra-submitit-launcher>=1.2.0",
     "ipykernel>=6.30.1",
     "jax>=0.7",
     "jaxtyping>=0.3.2",
+    "lineax>=0.1.0",
     "matplotlib>=3.10.5",
-    "matplotlib-utils",
     "more-itertools>=10.7.0",
     "numpy>=2.3.2",
     "omegaconf>=2.3.0",
@@ -39,13 +38,12 @@ dependencies = [
 [project.optional-dependencies]
 cuda = ["jax[cuda12]>=0.7"]
 
-[tool.uv.workspace]
-members = ["packages/*"]
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
-[tool.uv.sources]
-matplotlib-utils = { workspace = true }
-dynamical-systems = { workspace = true }
-dynamics-discovery = { workspace = true }
+[tool.hatch.build.targets.wheel]
+packages = ["src/neighborwatch"]
 
 # The clean scope of rule R6, held here once: `just check`'s ty call, tests/conftest.py's
 # jaxtyping import hook, check_containers.py and check_docstrings.py read this list with
@@ -126,7 +124,7 @@ xfail_strict = true
 # skips the paths a git hook passes. Skipped: the change documents and the committed
 # plans (history), the notebooks (out of scope), and the data.
 builtin = "clear,en-GB_to_en-US"
-# `tranformed` is the name of the module dynamical_systems/transforms/tranformed.py,
+# `tranformed` is the name of the module neighborwatch/transforms/tranformed.py,
 # which the notebooks import; renaming it would break them.
 ignore-words-list = "tranformed"
 skip = "*.lock,*.ipynb,.git,.venv,*.hdf5,./docs/changes,docs/changes/*,./docs/plans,docs/plans/*,./notebooks,notebooks/*,./data,data/*"

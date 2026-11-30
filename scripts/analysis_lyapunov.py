@@ -4,8 +4,8 @@ import hydra
 import jax
 import jax.numpy as jnp
 import numpy as np
-from dynamics_discovery.data.dataset import TimeSeriesDataset
-from dynamics_discovery.misc import calculate_lyapunov, load_experiment
+from neighborwatch.data.dataset import TimeSeriesDataset
+from neighborwatch.misc import calculate_lyapunov, load_experiment
 from omegaconf import DictConfig
 
 

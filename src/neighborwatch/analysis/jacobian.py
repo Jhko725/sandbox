@@ -7,7 +7,7 @@ import jax.numpy as jnp
 import scipy.spatial as scspatial
 from jaxtyping import Array, Float
 
-from dynamical_systems.continuous import AbstractODE
+from neighborwatch.continuous import AbstractODE
 
 
 @eqx.filter_jit

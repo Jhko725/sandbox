@@ -7,8 +7,8 @@ import optax
 import wandb
 from jaxtyping import Array
 
-from dynamics_discovery.data.loaders import SegmentLoader
-from dynamics_discovery.loss_functions import AbstractDynamicsLoss
+from neighborwatch.data.loaders import SegmentLoader
+from neighborwatch.loss_functions import AbstractDynamicsLoss
 
 from .base import BaseTrainer
 

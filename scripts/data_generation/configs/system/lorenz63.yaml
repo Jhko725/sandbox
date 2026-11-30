@@ -1,5 +1,5 @@
 ode:
-  _target_: dynamical_systems.continuous.Lorenz63
+  _target_: neighborwatch.continuous.Lorenz63
 
 rtol: 1e-8
 atol: 1e-10

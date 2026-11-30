@@ -10,12 +10,13 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import scipy.spatial as scspatial
-from dynamical_systems.continuous.ode_base import (
-    _infer_stepsize_controller,
-)
-from dynamical_systems.metrics.measure_distances import maximum_mean_discrepancy
 from einops import rearrange
 from jaxtyping import Array, Bool, Float, Int, PRNGKeyArray, PyTree
+
+from neighborwatch.continuous.ode_base import (
+    _infer_stepsize_controller,
+)
+from neighborwatch.metrics.measure_distances import maximum_mean_discrepancy
 
 from ..custom_types import FloatScalar, IntScalarLike
 from ..data import TimeSeriesDataset

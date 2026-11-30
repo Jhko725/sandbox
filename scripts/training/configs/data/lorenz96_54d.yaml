@@ -9,4 +9,4 @@ dataset:
     validation: ./data/take3/lorenz96_54d_validation.hdf5
     test: ./data/take3/lorenz96_54d_test.hdf5
   ode:
-    _target_: dynamical_systems.continuous.Lorenz96
+    _target_: neighborwatch.continuous.Lorenz96

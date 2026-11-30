@@ -2,18 +2,18 @@ from pathlib import Path
 
 import equinox as eqx
 import jax.numpy as jnp
-from dynamical_systems.analysis import lyapunov_gr
-from dynamical_systems.continuous import solve_ode
-from dynamical_systems.metrics import (
+from ott.utils import batched_vmap
+
+from neighborwatch.analysis import lyapunov_gr
+from neighborwatch.continuous import solve_ode
+from neighborwatch.io import load_model
+from neighborwatch.metrics import (
     cosine_similarity as cosine_similarity,
     maximum_mean_discrepancy as maximum_mean_discrepancy,
     mean_squared_error as mean_squared_error,
     sinkhorn_divergence as sinkhorn_divergence,
 )
-from ott.utils import batched_vmap
-
-from dynamics_discovery.io import load_model
-from dynamics_discovery.models import NeuralODE
+from neighborwatch.models import NeuralODE
 
 
 def load_experiment(

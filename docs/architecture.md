@@ -14,48 +14,46 @@ measure. The Neighborhood method of the paper *Watch Your Neighbors* adds to the
 trajectory loss a loss on how phase-space neighborhoods deform, which carries Jacobian
 information without observing the Jacobian. The systems, metrics and baselines exist to
 generate the data and to evaluate that claim. This page is the module map as of the
-branch `conventions`; it changes in the same commit as any module move, rename,
+branch `prune-and-fold`; it changes in the same commit as any module move, rename,
 addition or removal.
 
 ## Layout
 
-The repository is a `uv` workspace. The root project `sandbox` depends on three
-packages under `packages/`, and the Hydra scripts and the notebooks use them. The
-branch `prune-and-fold` folds the three packages into one package, `neighborwatch`,
-under `src/` ([`roadmap.md`](roadmap.md)).
+The repository holds one package, `neighborwatch`, under `src/`, which the Hydra
+scripts, the tests and the notebooks use. It was folded from three workspace packages
+on the branch `prune-and-fold`, and the subpackage names are theirs. The origin of
+each part is given on the right: (S) `dynamical_systems`, the ground-truth side; (D)
+`dynamics_discovery`, the learned side; (P) `matplotlib_utils`.
+
+The directories that hold modules are `continuous/`, `analysis/`, `metrics/`,
+`transforms/`, `data/`, `models/`, `neighborhood/`, `training/`, `utils/`, `plotting/`,
+`plotting/plots/` and `plotting/styles/`.
 
 ```text
-packages/
-├── dynamical_systems/        the ground-truth side: ODEs, tangent dynamics, metrics
-│   └── src/dynamical_systems/
-│       ├── continuous/       AbstractODE · Lorenz63/96 · Rossler76/79 · Chen99 /
-│       │                     HyperChen05 · FitzhughNagumo · TangentODE
-│       ├── analysis/         lyapunov · jacobian · characteristic_time
-│       ├── metrics/          pointwise (MSE, RMSE, cosine, valid prediction time) ·
-│       │                     statistical (spectral Hellinger) · measure_distances
-│       │                     (MMD, Sinkhorn through ott-jax)
-│       ├── transforms/       AbstractBijection, Standardize, TransformedODE
-│       └── linalg.py, utils.py
-├── dynamics_discovery/       the learned side: data, models, losses, training
-│   └── src/dynamics_discovery/
-│       ├── data/             TimeSeriesDataset · loaders (SegmentLoader and the
-│       │                     batching strategies) · utils.generate_ode_dataset
-│       ├── models/           AbstractDynamicsModel, AbstractLatentDynamicsModel ·
-│       │                     NeuralODE · ODEModel · LatentRNN, LatentLSTM
-│       ├── neighborhood/     ★ AdjacencyMatrix, NeighborhoodSegmentLoader,
-│       │                     NeuralNeighborhoodFlow, NeighborhoodMSELoss,
-│       │                     EfficientNeighborhoodMSELoss; radius_selection
-│       ├── loss_functions.py ★ MSELoss, JacobianMatchingMSE,
-│       │                     TangentEvolutionMatchingMSE, PushforwardMatchingMSE,
-│       │                     DySLIMLoss
-│       ├── pushforward.py    ★ local pushforward-matrix estimation
-│       ├── training/         BaseTrainer · VanillaTrainer · MultitermTrainer
-│       ├── nn/               InvertibleLinear · RNNCell
-│       ├── io.py             save and load a model (orbax and eqx)
-│       ├── misc.py           load_experiment, calculate_lyapunov, solve_batch
-│       └── metrics/error.py, preprocessing.py, custom_types.py, utils/{array,tree}.py
-└── matplotlib_utils/         axes_setters, plots (line and band, violin, comparison,
-                              scatter), styles
+src/neighborwatch/
+├── continuous/       (S) AbstractODE · Lorenz63/96 · Rossler76/79 · Chen99 /
+│                     HyperChen05 · FitzhughNagumo · TangentODE
+├── analysis/         (S) lyapunov · jacobian · characteristic_time
+├── metrics/          (S) pointwise (MSE, RMSE, cosine, valid prediction time) ·
+│                     statistical (spectral Hellinger) · measure_distances (MMD,
+│                     Sinkhorn through ott-jax); (D) error
+├── transforms/       (S) AbstractBijection, Standardize, TransformedODE
+├── linalg.py         (S) modified Gram-Schmidt
+├── data/             (D) TimeSeriesDataset · loaders (SegmentLoader and the batching
+│                     strategies) · utils.generate_ode_dataset
+├── models/           (D) AbstractDynamicsModel · NeuralODE
+├── neighborhood/     ★ (D) AdjacencyMatrix, NeighborhoodSegmentLoader,
+│                     NeuralNeighborhoodFlow, NeighborhoodMSELoss,
+│                     EfficientNeighborhoodMSELoss; radius_selection
+├── loss_functions.py ★ (D) MSELoss, JacobianMatchingMSE, DySLIMLoss
+├── training/         (D) BaseTrainer · VanillaTrainer
+├── utils/            (D) array · tree
+├── io.py             (D) load a model from a training checkpoint
+├── misc.py           (D) load_experiment, calculate_lyapunov, solve_batch
+├── preprocessing.py, custom_types.py   (D)
+└── plotting/         (P) axes_setters, custom_types
+    ├── plots/        (P) line and band, violin, comparison, scatter
+    └── styles/       (P) dash_gridded.mplstyle
 
 scripts/
 ├── data_generation/generate_ode_data.py   Hydra; configs/system/
@@ -64,17 +62,20 @@ scripts/
 ├── checks/                                the check scripts of `prek.toml`
 └── docs/generate_references.py            writes docs/references.md
 
-tests/       test_imports.py, conftest.py, helpers.py
+tests/       test_imports.py, test_metrics_statistical.py, conftest.py, helpers.py
 notebooks/   analysis/ · datasets/ · evaluation/ · visualization/ · isochrons/ · prototyping/
 ```
 
 A star marks the method core, which is Joon's (rule R1 of
-[`coding-standards.md`](coding-standards.md)): `neighborhood/`, `loss_functions.py`
-and `pushforward.py` of `dynamics_discovery`.
+[`coding-standards.md`](coding-standards.md)): `neighborhood/` and `loss_functions.py`.
+`pushforward.py`, the third file of the method core, was deleted on this branch.
+
+The notebooks still import the three old package names and do not run against this
+tree; the tag `iclr2027-submission` keeps the state in which they ran.
 
 ## Data flow of one training run
 
-`generate_ode_data.py` integrates an ODE of `dynamical_systems` and writes HDF5.
+`generate_ode_data.py` integrates an ODE of `continuous/` and writes HDF5.
 `train_baselines.py` loads the file as a `TimeSeriesDataset`, standardizes it and adds
 noise. `cfg.method.loader_partial` builds the loader; for the Neighborhood method this
 is a `NeighborhoodSegmentLoader`, which selects the inner and outer radii and samples
@@ -85,14 +86,10 @@ neighbor segments. `cfg.method.loss_fn` is a `NeighborhoodMSELoss` or a baseline
 
 ## Known issues in the structure
 
-- **[code]** The metrics are split between `dynamical_systems.metrics` and
-  `dynamics_discovery.metrics.error`, and Lyapunov exponents are computed both in
-  `dynamical_systems.analysis.lyapunov` and in `dynamics_discovery.misc.calculate_lyapunov`
-  (`misc.py:43`).
-- **[code]** `pushforward.py` keeps `estimate_pushforward_matrices_old` (`:147`) beside
-  `estimate_pushforward_matrices` (`:46`).
-- **[code]** The one package test is
-  `packages/dynamical_systems/tests/test_metrics_statistical.py`, outside the root
-  `tests/` that pytest collects.
+- **[code]** `metrics/` holds two families under one name: the metrics that came from
+  `dynamical_systems` and `metrics/error.py` from `dynamics_discovery`. Lyapunov
+  exponents are computed both in `analysis/lyapunov.py` and in
+  `misc.calculate_lyapunov`.
+- **[code]** `custom_types.py` exists twice, at the package root and in `plotting/`.
 - **[deduced]** The evaluation metrics are defined per notebook, so no script
   regenerates the paper's tables.
