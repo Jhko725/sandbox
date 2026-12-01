@@ -1,0 +1,30 @@
+# One training run: `uv run python scripts/train.py method=neighborhood data=lorenz63`.
+# Hydra owns the run directory, and the run's configuration, metadata and checkpoints
+# land there (decision 10.10 of the plan of `runner`). The directory is readable and
+# holds no digest: the digests of the data are in the run's metadata.
+defaults:
+  - _self_
+  - data: lorenz63
+  - model: neuralode
+  - method: vanilla
+  - training: default
+  - launcher: slurm
+
+# The run seed: the model initialization, the neighbor tables, the training batches
+# and the neighbor draws of validation all derive from it (decision 10.9). The noise of
+# the data has its own seed, data.noise_seed.
+seed: 0
+# A variant of a run in the same data, method and seed gets its own tag, since creating
+# a run refuses a directory that already holds one (decision 10.11).
+tag: default
+# Continue the run in the run directory from its latest checkpoint.
+resume: false
+# The index of the GPU, or "auto" for JAX's default device; the launcher sets it too.
+gpu_id: auto
+
+hydra:
+  run:
+    dir: results/${data.name}/noise=${data.noise_level}/${method.name}/${tag}/seed=${seed}
+  sweep:
+    dir: results
+    subdir: ${data.name}/noise=${data.noise_level}/${method.name}/${tag}/seed=${seed}

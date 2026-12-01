@@ -1,0 +1,27 @@
+name: dyslim
+
+loss:
+  _target_: neighborwatch.losses.Loss
+  terms:
+    trajectory:
+      _target_: neighborwatch.losses.TrajectoryTerm
+    unconditional:
+      _target_: neighborwatch.losses.UnconditionalRegularization
+      # The fixed bandwidths of the submitted method (decision 10.14 of `contracts`),
+      # the default of maximum_mean_discrepancy; `instantiate` makes the list a tuple,
+      # since the field is static.
+      bandwidth: [0.2, 0.5, 0.9, 1.3]
+    conditional:
+      _target_: neighborwatch.losses.ConditionalRegularization
+      # As for the unconditional term.
+      bandwidth: [0.2, 0.5, 0.9, 1.3]
+  default_weights:
+    trajectory: 1.0
+    unconditional: 1
+    conditional: 100
+  evolution: null
+  neighbor_rollout_steps: null
+
+# The number of centers of a training batch.
+batch_size: 2048
+num_neighbors: null

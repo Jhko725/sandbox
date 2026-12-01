@@ -1,0 +1,11 @@
+defaults:
+  - base
+
+name: rossler76
+dim: 3
+# The old configuration named the training file only; the validation and the test file
+# are required and have no value here.
+files:
+  train: ./data/rossler76_train.hdf5
+system:
+  _target_: neighborwatch.continuous.Rossler76

@@ -1,0 +1,11 @@
+defaults:
+  - base
+
+name: hyperchen05
+dim: 4
+files:
+  train: ./data/take3/hyperchen05_train.hdf5
+  validation: ./data/take3/hyperchen05_validation.hdf5
+  test: ./data/take3/hyperchen05_test.hdf5
+system:
+  _target_: neighborwatch.continuous.HyperChen05

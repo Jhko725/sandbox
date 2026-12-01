@@ -1,0 +1,19 @@
+optimizer:
+  _target_: optax.adabelief
+  learning_rate: 2e-3
+# The number of optimizer steps of the run; a resumed run continues to it.
+num_steps: 5000
+# The number of time steps that a prediction is advanced from its center in the
+# trajectory loss, for every method (decision 10.14); a segment has one point more.
+rollout_steps: 10
+# Validation, and a checkpoint, every this many steps.
+eval_every: 50
+# The largest number of centers of a validation batch.
+validation_batch_size: 2048
+# The PrintLogger prints every this many steps.
+print_every: 50
+wandb:
+  # "disabled" builds no wandb run.
+  mode: online
+  project: ${data.name}_take3
+  entity: jhko725

@@ -66,6 +66,13 @@ TOL: dict[str, float] = {
     # time): a linear neural ODE after 200 Adam steps on exact solutions of a linear
     # system against the system's matrix; the fit reaches about 1e-4.
     "trainer_fit": 1e-3,
+    # Relative, in the units of each leaf of a training state (model parameters,
+    # optimizer moments): a run resumed from its checkpoint against an uninterrupted
+    # run of the same steps, equal up to float64 rounding.
+    "resumed_state": 1e-12,
+    # Relative, in the units of the state: the prediction of a model restored from its
+    # checkpoint against that of the model in memory, equal up to float64 rounding.
+    "restored_prediction": 1e-12,
 }
 
 # Solver settings of the tests, each with what it is for.

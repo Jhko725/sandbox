@@ -1,7 +1,0 @@
-_target_: ???
-dim: ${..data.dataset.dim}
-# The key of the initialization, built from an integer seed. The run name reads the
-# seed (training/vanilla.yaml).
-key:
-  _target_: jax.random.key
-  seed: 0

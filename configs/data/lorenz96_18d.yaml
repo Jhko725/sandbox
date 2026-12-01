@@ -1,0 +1,11 @@
+defaults:
+  - base
+
+name: lorenz96_18d
+dim: 18
+files:
+  train: ./data/take3/lorenz96_18d_train.hdf5
+  validation: ./data/take3/lorenz96_18d_validation.hdf5
+  test: ./data/take3/lorenz96_18d_test.hdf5
+system:
+  _target_: neighborwatch.continuous.Lorenz96

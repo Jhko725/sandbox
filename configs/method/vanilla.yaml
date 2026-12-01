@@ -1,0 +1,15 @@
+name: vanilla
+
+loss:
+  _target_: neighborwatch.losses.Loss
+  terms:
+    trajectory:
+      _target_: neighborwatch.losses.TrajectoryTerm
+  default_weights:
+    trajectory: 1.0
+  evolution: null
+  neighbor_rollout_steps: null
+
+# The number of centers of a training batch.
+batch_size: 2048
+num_neighbors: null

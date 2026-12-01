@@ -1,0 +1,14 @@
+name: ???
+dim: ???
+# The stored splits, written by scripts/data_generation/generate_ode_data.py.
+files:
+  train: ???
+  validation: ???
+  test: ???
+# The system that generated the data.
+system: ???
+# The standard deviation of the noise in the standardized coordinates.
+noise_level: 0.0
+noise_seed: 0
+# The number of training trajectories used, the first ones; null uses all.
+num_trajectories: null

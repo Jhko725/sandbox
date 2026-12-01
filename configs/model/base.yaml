@@ -1,0 +1,4 @@
+_target_: ???
+dim: ${data.dim}
+# The key of the initialization is not configured: Experiment.from_config passes the
+# model key of the run seed (decision 10.9).

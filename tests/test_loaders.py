@@ -2,13 +2,9 @@
 resumable from any step, validation batches that cover the segments at the starts
 `0, S, 2S, ...` once, one compiled draw for data records of the same shapes, and three
 trainer steps on the training batches of each kind of loss.
-
-The batch of the efficient method against vanilla's lives here until the configuration
-tree moves (unit 6 of the plan of `runner`).
 """
 
 import itertools
-from pathlib import Path
 from typing import cast
 
 import equinox as eqx
@@ -37,10 +33,7 @@ from neighborwatch.neighborhood.selection import build_neighbor_table, Selection
 from neighborwatch.neighborhood.table import NeighborTable
 from neighborwatch.training.loggers import ListLogger
 from neighborwatch.training.trainer import Trainer
-from omegaconf import OmegaConf
 
-
-_CONFIGS = Path(__file__).resolve().parents[1] / "scripts" / "training" / "configs"
 
 _ROLLOUT_STEPS = 10
 _NEIGHBOR_ROLLOUT_STEPS = 4
@@ -226,13 +219,3 @@ def test_three_trainer_steps_on_training_batches_are_finite(
     losses = [metrics["loss"] for _, metrics in logger.records]
     assert len(losses) == 3
     assert bool(np.all(np.isfinite(losses)))
-
-
-def test_efficient_batch_matches_vanilla():
-    """The efficient method solves as many trajectories per step as vanilla: its
-    centers times one more than its neighbors, as the method files are written."""
-    efficient = OmegaConf.load(_CONFIGS / "method" / "efficient_neighborhood.yaml")
-    vanilla = OmegaConf.load(_CONFIGS / "method" / "vanilla.yaml")
-    centers = efficient.loader_partial.batch_strategy.batch_size
-    neighbors = efficient.loader_partial.num_neighbors
-    assert centers * (neighbors + 1) == vanilla.loader_partial.batch_strategy.batch_size
