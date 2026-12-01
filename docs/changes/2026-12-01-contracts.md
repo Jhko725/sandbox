@@ -1,6 +1,6 @@
 ---
 type: change
-status: landed
+status: merged
 updated: 2026-12-02
 sources:
   - "../plans/2026-12-01-contracts.md"
@@ -125,7 +125,7 @@ nothing else in the two files changed:
 - `loss_functions.py`: the import (`:10`), the annotation of `ode_true` (`:62`), and
   the two `jacobian` calls without `t` (`:66`, `:86`).
 
-**Unit 1, decisions taken in the unit. [unconfirmed]**
+**Unit 1, decisions taken in the unit.** Confirmed by Joon on 2026-12-02.
 
 - `TangentODE` and `NeuralNeighborhoodFlow` are plain `eqx.Module`s with a
   `vector_field(u)` on a tuple state, and not subclasses of `AbstractVectorField`,
@@ -165,7 +165,7 @@ used. A converged solve gives the same values; a solve that needs more steps rai
 where it used to finish. Rejected: a second `SolverConfig` for the exact neighbor
 solve.
 
-**Unit 2, decisions taken in the unit. [unconfirmed]**
+**Unit 2, decisions taken in the unit.** Confirmed by Joon on 2026-12-02.
 
 - `predict` solves at the last context time followed by the target times and drops the
   first row.
@@ -174,7 +174,7 @@ solve.
 - The evidence grep of item 2.1 prints `SolverConfig.stepsize_controller`, which its
   pattern `def step` matches; the `step` method is gone.
 
-**Unit 3, decisions taken in the unit. [unconfirmed]**
+**Unit 3, decisions taken in the unit.** Confirmed by Joon on 2026-12-02.
 
 - `load_view(train_path, *, num_trajectories, noise_level, noise_seed)` takes keyword
   arguments and no settings type. `num_trajectories=None` means every trajectory of
@@ -224,7 +224,7 @@ the noise estimate by second differences with a MAD scale in place of the spline
 of 50 steps (10.6). The annulus strategy also stores at most 256 neighbors per center,
 a uniform random subset (10.7).
 
-**Unit 4, decisions taken in the unit. [unconfirmed]**
+**Unit 4, decisions taken in the unit.** Confirmed by Joon on 2026-12-02.
 
 - `find_outer_radius` keeps the definition of the old `find_r_max`: the mean over all
   centers of the number of points at a distance between the inner radius and `r`, the
@@ -253,7 +253,7 @@ a uniform random subset (10.7).
 place of tuples, at three places in `loss_functions.py` and two in `neighborhood.py`.
 `neighborhood/cache.py` is new.
 
-**Unit 5, decisions taken in the unit. [unconfirmed]**
+**Unit 5, decisions taken in the unit.** Confirmed by Joon on 2026-12-02.
 
 - `BaseTrainer.train` takes a keyword-only `key` and splits it for the two loaders.
   The calls of `loader.init` are in `training/base.py`, so the edit went there and not
@@ -309,7 +309,7 @@ of each neighbor.
   method file, with a test of 64 × (31 + 1) against the batch size of Vanilla, and one
   shared exact neighbor solve under the propagation `exact`.
 
-**Units 6 and 7, decisions taken in the units. [unconfirmed]**
+**Units 6 and 7, decisions taken in the units.** Confirmed by Joon on 2026-12-02.
 
 - `Prediction` and `rollout` are in `losses/prediction.py` and not in `loss.py`, which
   would import `terms.py` in a circle.
@@ -346,15 +346,15 @@ of each neighbor.
 - **A3, the clean scope.** `continuous`, `models`, `data`, `neighborhood` and `losses`
   are in the `clean` list as directories. While a directory still held a file of the
   old code, its new files joined one by one (`data` in unit 3, `neighborhood` in unit
-  4), which needed one fix in `tests/conftest.py`. [unconfirmed]
+  4), which needed one fix in `tests/conftest.py`. Confirmed by Joon on 2026-12-02.
 - **A4, names.** `AbstractVectorField`, `SolverConfig`, `DatasetView`, `NeighborTable`,
   `SelectionSettings`, `Batch`, `Prediction`, `Loss` and the file names are the
-  plan's. [unconfirmed]
+  plan's. Confirmed by Joon on 2026-12-02.
 - **A5.** `solve_ode(field, ts, u0, config)` is the one solve route, and `predict`
-  calls it with the model's `SolverConfig`. [unconfirmed]
-- **A6.** A file without a stored hash gets its hash on load. [unconfirmed]
+  calls it with the model's `SolverConfig`. Confirmed by Joon on 2026-12-02.
+- **A6.** A file without a stored hash gets its hash on load. Confirmed by Joon on 2026-12-02.
 - **A7.** The table is an `.npz` of NumPy arrays under a directory named by the cache
-  key, with int32 indices and counts. [unconfirmed]
+  key, with int32 indices and counts. Confirmed by Joon on 2026-12-02.
 
 **Whether the change can be undone.** Each unit is one commit and reverts alone in the
 reverse order of the units. A checkpoint written before the branch does not load after
@@ -421,7 +421,7 @@ starting from `9bfc452`, which would record that commit as his review.
 - **The loader's redesign** (10.24) is deferred to the handoff of `runner`.
 
 **The plan's assumptions.** Each is the planning session's, and none was changed in the
-round. [unconfirmed]
+round. Confirmed by Joon on 2026-12-02.
 
 - **B1** names the plan `docs/plans/2026-12-01-contracts-round-2.md`.
 - **B2.** This change document continues, and the work is Round 2 from `7d79038`.
@@ -442,7 +442,7 @@ round. [unconfirmed]
 - **B13.** The bibliography keys are the plan's. Rössler's name is written in Unicode,
   where the plan wrote LaTeX, because the generator of `references.md` decodes none.
 
-**Decisions taken in the units. [unconfirmed]**
+**Decisions taken in the units.** Confirmed by Joon on 2026-12-02.
 
 - **Unit 0.** F11 and F12 are placed in number order in the findings table, between
   F10 and F13, where their date keeps the table chronological.
@@ -765,7 +765,7 @@ Open for Joon's decision:
   (decision 10.23; the row of [`verification.md`](../verification.md)).
 - **`lyapunov_gr` over a long span.** The comparison of unit 2 misses the plan's 1e-12
   over a span of 20 on Lorenz63 (*Tests*). The reading that this is amplified rounding
-  is the orchestrator's. [unconfirmed]
+  is the orchestrator's. Confirmed by Joon on 2026-12-02.
 - **The test recipes.** `-n 4 --dist loadfile` gives the wall time of `-n auto` at a
   third of the CPU time on a 14-core machine, and would oversubscribe a cloud session
   of 2 cores. The recipes are unchanged.

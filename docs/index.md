@@ -59,7 +59,8 @@ None yet.
 |---|---|---|
 | `conventions` | [`2026-11-30-conventions.md`](changes/2026-11-30-conventions.md) | merged |
 | `prune-and-fold` | [`2026-11-30-prune-and-fold.md`](changes/2026-11-30-prune-and-fold.md) | merged |
-| `contracts` | [`2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) | landed |
+| `contracts` | [`2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) | merged |
+| `runner` | [`2026-12-02-runner.md`](changes/2026-12-02-runner.md) | in-progress |
 
 ## Plans (`plans/`)
 

@@ -8,6 +8,7 @@ sources:
   - "plans/2026-12-01-contracts.md"
   - "Project document claude/roadmap-and-glossary-contracts-2026-11-30.md, third revision"
   - "plans/2026-12-01-contracts-round-2.md"
+  - "plans/2026-12-02-runner.md"
 ---
 
 # Roadmap
@@ -51,7 +52,7 @@ computes.
 | 7 | Fold the three packages into `neighborwatch` |
 | 8 | Write the documents of the branch, then stop for Joon's review |
 
-## Branch 3: `contracts` (current)
+## Branch 3: `contracts` (merged on 2026-12-02)
 
 The branch gives every method one model interface, one dataset identity, one neighbor
 table and one way to compose a loss. It is planned in
@@ -93,23 +94,42 @@ Round 3 applies Joon's review of round 2 (`79f5d0e`). Joon settled its design in
 session of 2026-12-02, so it has no plan document: its decisions are in the *Design* of
 the [change document](changes/2026-12-01-contracts.md), and its items are in *Done*.
 
-## Branch 4: `runner`
+## Branch 4: `runner` (current)
 
 The branch ports the trainer, the run object and the experiment layer of
-`deep_isochron` (its ADR-0009 and ADR-0011), and replaces the analysis scripts by one
-evaluation script. Its handoff is written after `contracts` has merged.
+`deep_isochron` (its ADR-0009 and ADR-0011), with a loader that hands batches to the
+trainer, validation on fixed segments, one run seed and one script, `scripts/train.py`.
+It is planned in [`plans/2026-12-02-runner.md`](plans/2026-12-02-runner.md). It also
+counts every rollout in steps and takes the initial step out of the means over time,
+which are Joon's decisions on the method core (rule R1).
+
+| Unit | Item |
+|---|---|
+| 0 | Commit the plan and this roadmap; mark `contracts` merged; rewrite the verification row |
+| 1 | Loggers, the checkpointer and the constant loss-weight schedule, copied from `deep_isochron` |
+| 2 | `Trainer` and `TrainerState`: a pure training step and a state that is one checkpoint |
+| 3 | The rollout counted in steps, and the means over time without the initial step |
+| 4 | The loader hands out batches; the old trainer and its script are deleted |
+| 5 | The evaluator: one validation number that is comparable across methods |
+| 6 | `Run`, `Experiment`, the run seed, the configuration tree and `scripts/train.py` |
+| 7 | Write the documents of the branch, then stop for Joon's review |
+
+After the branch lands, Joon regenerates the stored data and runs 100 steps of each
+method on them (row V1 of [`verification.md`](verification.md)).
+
+## Branch 5: `evaluation`
+
+The branch replaces the analysis scripts by one evaluation script, and holds the exit
+check of the refactor. Its handoff is written after `runner` has merged.
 
 | Step | Item | Settles |
 |---|---|---|
-| 1 | Port `Trainer`, `TrainerState`, the loggers and the checkpointer | a pure training step, whole-state checkpoints, loss weights passed in from a schedule |
-| 2 | Validation on fixed windows, and checkpoint selection on the trajectory loss | one comparable validation number for every method |
-| 3 | Port `Run` and `Experiment.from_config` | a run directory with its resolved configuration and record; one run seed; explicit resume |
-| 4 | Configuration | Hydra groups for data, model, method, training and launcher; one rollout length for all compared methods |
-| 5 | `scripts/evaluate.py` and the metric contract | five metrics computed in the training coordinates, stored with their detail as netCDF |
-| 6 | `scripts/collect.py` | one table over runs and seeds |
-| 7 | Exit check | Vanilla, DySLIM and the Neighborhood method on Lorenz63 at 10% noise and three seeds, read against the submission's claims, the Jacobian error first; the annulus against the nearest-neighbor table |
+| 1 | The metric contract and `scripts/evaluate.py` | a metric declares what it needs from a model; five metrics computed in the training coordinates, stored with their detail as netCDF in the run directory |
+| 2 | `scripts/collect.py` | one table over runs and seeds |
+| 3 | Delete `scripts/analysis_lyapunov.py`, `scripts/analysis_sinkhorn.py`, `io.py` and `TimeSeriesDataset.downsample` | one way to read a run |
+| 4 | Exit check | Vanilla, DySLIM and the Neighborhood method on Lorenz63 at 10% noise and three seeds, read against the submission's claims, the Jacobian error first; the annulus against the nearest-neighbor table |
 
-## Branch 5: `baselines`
+## Branch 6: `baselines`
 
 The branch ports JacobianODE (Eisen et al., NeurIPS 2025) into the subpackage
 `baselines/`, so that it runs on our data, in our coordinates and under our evaluation.
@@ -132,14 +152,14 @@ otherwise the script runs in their environment.
 
 ## Experiments
 
-Each stage needs the stage before it, and stage 1 needs branch 4. Three gates decide
+Each stage needs the stage before it, and stage 1 needs branch 5. Three gates decide
 what follows.
 
 ### Stage 1: foundations
 
 | Item | Needs |
 |---|---|
-| Hold a design round on the pointwise Jacobian metrics, using the checkpoints of the exit check | branch 4 |
+| Hold a design round on the pointwise Jacobian metrics, using the checkpoints of the exit check | branch 5 |
 | Check the neighbor distances on the stored 18-dimensional Lorenz96 data, and whether `find_r_max` at the submission's settings raises on it [unconfirmed] | branch 3 |
 | Add one benchmark whose vector field is not a polynomial | the runner |
 | Measure how the kernel values and the gradient of the MMD discrepancy change with dimension | the loss terms |
@@ -151,7 +171,7 @@ what follows.
 |---|---|
 | Compare kinds of neighborhood discrepancy, each at its best number of neighbors per center: the MMD discrepancy as submitted, the MMD discrepancy on displacements scaled by the outer radius, and the paired displacement discrepancy with squared error, with a Huber penalty and after group averaging | stage 1 |
 | Compare three ways to evolve a neighborhood: the variational equations at first order, at second order, and the exact neighbor solve | stage 1 |
-| Revise the fixed bandwidths of the MMD discrepancy, and decide whether the initial step stays in the means over time (finding F15) | stage 1 |
+| Revise the fixed bandwidths of the MMD discrepancy (finding F15) | stage 1 |
 | Design round on the high-dimensional method: patch neighbors and their loss through the variational equations, the covariance term with a noise correction, and neighbors in a latent space [unconfirmed] | stage 1 |
 
 **Gate A.** Joon picks the neighborhood discrepancy and the way to evolve a
@@ -165,7 +185,7 @@ continue as planned or to change the strategy.
 
 | Item | Needs |
 |---|---|
-| Train every method on one system at two network sizes, ours and JacobianODE's, with the same hidden layers for every method | gates A and B, and branch 5 |
+| Train every method on one system at two network sizes, ours and JacobianODE's, with the same hidden layers for every method | gates A and B, and branch 6 |
 | Train the final models on every system and noise level, the ported JacobianODE among them | the row above |
 | Train with the neighborhood loss and the DySLIM loss together | the final models |
 | Map where the method works: Lorenz96 at 6, 12, 18 and 40 dimensions, at several dataset sizes, with full-state and with patch neighbors | the final models and the high-dimensional round |

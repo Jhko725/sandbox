@@ -1,7 +1,7 @@
 ---
 type: verification
 status: current
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # Verification
@@ -21,4 +21,4 @@ metrics that the paper reports get their rows with the evaluation contract of
 
 | # | Claim | Test | Oracle | Tolerance | Tier | State |
 |---|---|---|---|---|---|---|
-| V1 | `train_baselines.py` trains on the regenerated stored data: 100 steps of each of the four methods run to the end, and one neighbor table is built on the GPU. The row records the outcome of each method and the time to build the table. | none: a run on Joon's machine, after he regenerates the data and before the branch `runner` starts (plan of round 2 of `contracts`, decision 10.23) | none | none | none | open: not yet run |
+| V1 | `scripts/train.py` trains on the regenerated stored data: 100 steps of each of the four methods run to the end, and one neighbor table is built on the GPU. The row records the outcome of each method and the time to build the table. | none: a run on Joon's machine after the branch `runner` lands (decision 10.16 of the plan of `runner`, which supersedes decision 10.23 of round 2 of `contracts`) | none | none | none | open: not yet run |
