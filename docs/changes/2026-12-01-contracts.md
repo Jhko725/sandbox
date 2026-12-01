@@ -1,9 +1,10 @@
 ---
 type: change
-status: landed
+status: in-progress
 updated: 2026-12-01
 sources:
   - "../plans/2026-12-01-contracts.md"
+  - "../plans/2026-12-01-contracts-round-2.md"
 ---
 
 # Change: `contracts`
@@ -32,6 +33,11 @@ training run sees did change, on Joon's decisions: the noise estimate, the Theil
 window, the stored subset of the annulus, the draws without replacement, the noisy
 validation data, and the step bound of the solver. The training script ran after every
 unit, which a bridge test checks with two steps of each method.
+
+**Round 2** applies Joon's review of round 1 (`7d79038`). It is planned in
+[`2026-12-01-contracts-round-2.md`](../plans/2026-12-01-contracts-round-2.md) and is
+under way; the sections below describe round 1 until the documents unit of round 2
+rewrites them.
 
 ## Design
 
@@ -520,3 +526,11 @@ changed (plan, section 7).
 | `docs/papers/watch-your-neighbors.md` — unit 8: the evidence cells of D2 to D4 name the code of this branch beside the old lines. | Confirmed | None |
 | `CLAUDE.md` — unit 8: R1 names `neighborhood/` and `losses/`, and the other rules are R2 to R12. | Confirmed | None |
 | `.claude/agents/implementer.md` — unit 8: the method core is named as `neighborhood/` and `losses/`. | Confirmed | None |
+
+### Round 2: from `7d79038`
+
+| Change | Thoughts | Modifications |
+|---|---|---|
+| `docs/plans/2026-12-01-contracts-round-2.md` — new: the handoff of round 2, written by the planning session after Joon's review, with the bibliography entries of its section 11 resolved at Crossref. | | |
+| `docs/index.md` — the plan of round 2 listed; this document `in-progress` again. | | |
+| `docs/changes/2026-12-01-contracts.md` — status `in-progress`; the plan of round 2 among the sources; one paragraph of *Summary* names round 2; this round opened. | | |
