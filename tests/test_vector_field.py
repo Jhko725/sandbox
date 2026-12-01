@@ -1,4 +1,4 @@
-"""Laws of the vector fields: the Jacobian, a transformed field, the solve route."""
+"""Laws of the vector fields: the Jacobian, a transformed field, the solve routes."""
 
 from collections.abc import Callable
 from typing import cast
@@ -23,6 +23,7 @@ from neighborwatch.continuous import (
     Rossler76,
     Rossler79,
     solve_ode,
+    solve_ode_batch,
     SolverConfig,
 )
 from neighborwatch.transforms import Standardize, TransformedODE
@@ -120,6 +121,40 @@ def test_solve_ode_linear(matrix: np.ndarray, u0: np.ndarray):
     expected = np.stack([scipy.linalg.expm(matrix * t) @ u0 for t in np.asarray(ts)])
     np.testing.assert_allclose(
         solution, expected, rtol=TOL["linear_solve"], atol=TOL["linear_solve"]
+    )
+
+
+# One program for each batch size, whatever the states and the matrix, since both
+# enter as array leaves.
+_solve_ode_batch = eqx.filter_jit(solve_ode_batch)
+
+
+@pytest.mark.parametrize("batch_size", [None, 0, 3])
+@given(
+    matrix=arrays(np.float64, (3, 3), elements=st.floats(-1.0, 1.0)),
+    u0s=arrays(np.float64, (7, 3), elements=st.floats(-1.0, 1.0)),
+)
+def test_solve_ode_batch_matches_solve_ode(
+    batch_size: int | None, matrix: np.ndarray, u0s: np.ndarray
+):
+    """`solve_ode_batch` equals `solve_ode` on each initial state, one at a time, in
+    one `vmap`, and in batches of 3, which do not divide the 7 states.
+
+    A vmapped solve and a single solve round differently, so the comparison has a
+    tolerance.
+    """
+    ts = jnp.linspace(0.0, 1.0, 5)
+    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
+    field = cast(_Linear, _Linear(jnp.asarray(matrix), dim=3))
+    batched = _solve_ode_batch(
+        field, ts, jnp.asarray(u0s), SOLVER["tight"], batch_size=batch_size
+    )
+    single = np.stack(
+        [solve_ode(field, ts, jnp.asarray(u0), SOLVER["tight"]) for u0 in u0s]
+    )
+    assert batched.shape == single.shape
+    np.testing.assert_allclose(
+        batched, single, rtol=TOL["linear_solve"], atol=TOL["linear_solve"]
     )
 
 

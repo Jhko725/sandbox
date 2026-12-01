@@ -76,9 +76,12 @@ class AbstractVectorFieldModel(AbstractJacobianModel, AbstractVectorField, stric
     **Fields:**
 
     - `solver`: the settings of every solve of the field.
+    - `context_length`: 1, since the state at one time determines the future. It is
+      fixed here and is not an argument of a constructor.
     """
 
     solver: eqx.AbstractVar[SolverConfig]
+    context_length: int = eqx.field(default=1, init=False, static=True)
 
     def jacobian(self, u: Float[Array, " dim"]) -> Float[Array, "dim dim"]:
         """The Jacobian of `vector_field` at the state `u`, by differentiation.

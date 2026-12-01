@@ -6,7 +6,7 @@ import jax.numpy as jnp
 import numpy as np
 from neighborwatch.data.dataset import Coordinates, TimeSeriesDataset
 from neighborwatch.metrics import sinkhorn
-from neighborwatch.misc import load_experiment, solve_batch
+from neighborwatch.misc import load_experiment, predict_batch
 from omegaconf import DictConfig
 
 
@@ -44,7 +44,7 @@ def main(cfg: DictConfig) -> None:
         cfg.data.checkpointpath,
     )
 
-    u_long_pred = solve_batch(model, t_long, u_long_batch[:, 0])
+    u_long_pred = predict_batch(model, t_long, u_long_batch[:, 0], batch_size=5000)
     metric = []
     for i in range(1, len(idx_long)):
         metric.append(sinkhorn(u_long_batch[:, i], u_long_pred[:, i]))

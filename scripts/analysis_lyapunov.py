@@ -4,8 +4,9 @@ import hydra
 import jax
 import jax.numpy as jnp
 import numpy as np
+from neighborwatch.analysis.lyapunov import calculate_lyapunov
 from neighborwatch.data.dataset import Coordinates, TimeSeriesDataset
-from neighborwatch.misc import calculate_lyapunov, load_experiment
+from neighborwatch.misc import load_experiment
 from omegaconf import DictConfig
 
 

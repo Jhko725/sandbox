@@ -1,10 +1,8 @@
 from pathlib import Path
 
 import equinox as eqx
-import jax.numpy as jnp
-from ott.utils import batched_vmap
+import jax
 
-from neighborwatch.analysis import lyapunov_gr
 from neighborwatch.io import load_model
 from neighborwatch.metrics import (
     cosine_similarity as cosine_similarity,
@@ -39,17 +37,8 @@ def load_experiment(
 
 
 @eqx.filter_jit
-def calculate_lyapunov(model, t, u0, batch_size: int):
-    lyas = batched_vmap(
-        lambda u0_: lyapunov_gr(model, u0_, t, rtol=1e-7, atol=1e-7, max_steps=None)[0],
-        batch_size=batch_size,
-    )(u0)
-    return jnp.mean(lyas[:, -1], axis=0)
-
-
-@eqx.filter_jit
-def solve_batch(model, t, u0_batch):
-    def _solve(u0_):
+def predict_batch(model, t, u0_batch, *, batch_size: int | None):
+    def _predict(u0_):
         return model.predict(t[:1], u0_[None], t)
 
-    return batched_vmap(_solve, batch_size=5000)(u0_batch)
+    return jax.lax.map(_predict, u0_batch, batch_size=batch_size)

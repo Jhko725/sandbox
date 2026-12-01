@@ -1,6 +1,6 @@
 """Laws of the model contract, on the neural ODE."""
 
-from typing import cast
+from typing import Any, cast
 
 import equinox as eqx
 import hypothesis.strategies as st
@@ -125,3 +125,21 @@ def test_blow_up_returns_non_finite_without_throw_and_raises_with_it():
     )
     with pytest.raises(eqx.EquinoxRuntimeError):
         raising.predict(ts_context, context, ts_target)
+
+
+def test_context_length_is_fixed_at_one():
+    """A vector-field model reads one context row, and its constructor does not take
+    a context length."""
+    model = cast(
+        NeuralODE, NeuralODE(network=_Square(), solver=SOLVER["bounded"], dim=1)
+    )
+    assert model.context_length == 1
+    # Passed through a dict, since a type checker rejects the keyword outright.
+    arguments: dict[str, Any] = {
+        "network": _Square(),
+        "solver": SOLVER["bounded"],
+        "dim": 1,
+        "context_length": 2,
+    }
+    with pytest.raises(TypeError):
+        NeuralODE(**arguments)

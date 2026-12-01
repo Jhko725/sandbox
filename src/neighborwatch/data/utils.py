@@ -5,7 +5,7 @@ import jax.numpy as jnp
 import numpy as np
 from jaxtyping import ArrayLike, Float
 
-from neighborwatch.continuous import AbstractVectorField, solve_ode, SolverConfig
+from neighborwatch.continuous import AbstractVectorField, solve_ode_batch, SolverConfig
 
 from .dataset import TimeSeriesDataset
 
@@ -48,17 +48,23 @@ def generate_ode_dataset(
     if n_data is not None:
         u0 = jax.random.normal(jax.random.key(seed), shape=(n_data, ode.dim))
 
-    @jax.jit
-    def solve_batch(_ts, _u0s):
-        return jax.lax.map(
-            lambda _u0: solve_ode(ode, _ts, _u0, solver_config),
-            _u0s,
+    u0_burnedin = solve_ode_batch(
+        ode,
+        jnp.asarray([0, t_burnin]),
+        jnp.asarray(u0),
+        solver_config,
+        batch_size=batch_size,
+    )[:, -1]
+    t_data = np.asarray(jnp.arange(*t_span, dt))
+    u_data = np.asarray(
+        solve_ode_batch(
+            ode,
+            jnp.asarray(t_data),
+            u0_burnedin,
+            solver_config,
             batch_size=batch_size,
         )
-
-    u0_burnedin = solve_batch(jnp.asarray([0, t_burnin]), u0)[:, -1]
-    t_data = np.asarray(jnp.arange(*t_span, dt))
-    u_data = np.asarray(solve_batch(jnp.asarray(t_data), u0_burnedin))
+    )
     return TimeSeriesDataset(
         t=np.tile(t_data, (u_data.shape[0], 1)),
         u=u_data,

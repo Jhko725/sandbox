@@ -533,7 +533,7 @@ changed (plan, section 7).
 |---|---|---|
 | `docs/plans/2026-12-01-contracts-round-2.md` — new: the handoff of round 2, written by the planning session after Joon's review, with the bibliography entries of its section 11 resolved at Crossref. | | |
 | `docs/index.md` — the plan of round 2 listed; this document `in-progress` again. | | |
-| `docs/changes/2026-12-01-contracts.md` — status `in-progress`; the plan of round 2 among the sources; one paragraph of *Summary* names round 2; this round opened. | | |
+| `docs/changes/2026-12-01-contracts.md` — status `in-progress`; the plan of round 2 among the sources; one paragraph of *Summary* names round 2; this round opened. unit 1: the rows of unit 1. | | |
 | `docs/glossary.md` — unit 0 of round 2: the row **neighborhood evolution**, with the code name that unit 3 creates. | | |
 | `docs/findings.md` — unit 0: rows F11 and F12 from the first plan's table, in number order; F16 states the `r_max_init=6.0` of Joon's lab note and loses its marker; F15 notes that Joon expects to revise the bandwidths and the initial step; a new row F17 on the bias of the second-order noise estimate. | | |
 | `docs/roadmap.md` — unit 0: the units of round 2 as a second table of *Branch 3* (B12, unconfirmed); stage 2 gains the item on the bandwidths and the initial step. | | |
@@ -545,3 +545,15 @@ changed (plan, section 7).
 | `scripts/checks/check_changes.py` — repair before unit 1 of round 2: a commit with a `Co-Authored-By` trailer of Claude is not a review commit. The orchestrator's commit `9bfc452` was made under Joon's identity in his local clone, and the check read its new rows as a review. | | |
 | `tests/test_check_changes.py` — new: `review_commits` skips a commit that Claude authored or co-authored, and keeps Joon's. | | |
 | `docs/document-conventions.md` — the definition of a review commit names the trailer. | | |
+| `src/neighborwatch/continuous/solve.py` — new, unit 1: `SolverConfig` and `solve_ode` moved here from `vector_field.py`; `solve_ode` passes its times `ts` to `stepsize_controller` (B6, unconfirmed); `solve_ode_batch` maps `solve_ode` over initial states with `jax.lax.map` and takes `batch_size` as a keyword without a default. | | |
+| `src/neighborwatch/continuous/vector_field.py` — unit 1: keeps `AbstractVectorField` and `ode_term`; `SolverConfig` and `solve_ode` moved to `solve.py`. | | |
+| `src/neighborwatch/continuous/__init__.py` — unit 1: imports `SolverConfig` and `solve_ode` from `solve.py`, and exports `solve_ode_batch`. | | |
+| `src/neighborwatch/data/utils.py` — unit 1: `generate_ode_dataset` calls `solve_ode_batch` with its own `batch_size` in place of its inner `solve_batch`. | | |
+| `src/neighborwatch/misc.py` — unit 1: `calculate_lyapunov` moved to `analysis/lyapunov.py`; `solve_batch` renamed `predict_batch`, which takes `batch_size` as a keyword and uses `jax.lax.map` in place of `ott.utils.batched_vmap`. | | |
+| `src/neighborwatch/analysis/lyapunov.py` — unit 1: `calculate_lyapunov` moved in from `misc.py`, with `jax.lax.map` in place of `ott.utils.batched_vmap` at the same batch size. | | |
+| `src/neighborwatch/models/abstract.py` — unit 1: `AbstractVectorFieldModel` fixes `context_length` at 1 as a static field that no constructor takes. | | |
+| `src/neighborwatch/models/neuralode.py` — unit 1: `NeuralODE` loses its own `context_length`. | | |
+| `scripts/analysis_lyapunov.py` — unit 1: imports `calculate_lyapunov` from `neighborwatch.analysis.lyapunov`. | | |
+| `scripts/analysis_sinkhorn.py` — unit 1: calls `predict_batch` with the batch size of 5000 that `solve_batch` held. | | |
+| `tests/test_vector_field.py` — unit 1: `solve_ode_batch` equals `solve_ode` on each initial state within `TOL["linear_solve"]`, at batch sizes `None`, `0` and 3 over 7 states. | | |
+| `tests/test_models.py` — unit 1: a built `NeuralODE` has `context_length == 1`, and passing `context_length=2` raises `TypeError`. | | |

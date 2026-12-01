@@ -1,4 +1,5 @@
 import diffrax as dfx
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
@@ -152,3 +153,13 @@ def lyapunov_nonlinear(
     error_norm = jnp.mean(jnp.linalg.norm(u_perturbs - u, axis=-1), axis=0)
     lya = jnp.log(error_norm / norm_perturb) / (t - t[0])
     return lya, u
+
+
+@eqx.filter_jit
+def calculate_lyapunov(model, t, u0, batch_size: int):
+    lyas = jax.lax.map(
+        lambda u0_: lyapunov_gr(model, u0_, t, rtol=1e-7, atol=1e-7, max_steps=None)[0],
+        u0,
+        batch_size=batch_size,
+    )
+    return jnp.mean(lyas[:, -1], axis=0)
