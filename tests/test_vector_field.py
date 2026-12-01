@@ -26,7 +26,7 @@ from neighborwatch.continuous import (
     SolverConfig,
     VariationalEquations,
 )
-from neighborwatch.transforms import Standardize, TransformedODE
+from neighborwatch.transforms import Standardization, TransformedODE
 from oracles import (
     chen99_jacobian,
     hyperchen05_jacobian,
@@ -86,7 +86,11 @@ def test_standardized_field(u: np.ndarray, mean: np.ndarray, std: np.ndarray):
     system = cast(Lorenz63, Lorenz63())
     standardized = cast(
         TransformedODE,
-        TransformedODE(system, Standardize(jnp.asarray(mean), jnp.asarray(std))),
+        TransformedODE(
+            system,
+            # No set of states underlies statistics drawn by Hypothesis.
+            Standardization(mean, std, source="drawn by Hypothesis"),
+        ),
     )
     expected = system.vector_field(jnp.asarray(std * u + mean)) / std
     np.testing.assert_allclose(

@@ -4,54 +4,38 @@ from copy import replace
 from pathlib import Path
 from typing import cast
 
+import jax.numpy as jnp
 import numpy as np
 import pytest
 import xarray as xr
-from helpers import SOLVER, TOL
+from helpers import lorenz63_dataset, TOL
 from hypothesis import assume, given, strategies as st
-from neighborwatch.continuous import Lorenz63
 from neighborwatch.data.dataset import Coordinates, TimeSeriesDataset
 from neighborwatch.data.identity import apply_view, DatasetView, load_view
-from neighborwatch.data.utils import generate_ode_dataset
+from neighborwatch.transforms import Standardization
+from neighborwatch.utils.hashing import hash_arrays
 
 
 _SEEDS = st.integers(min_value=0, max_value=2**32 - 1)
 
 
-def write_hdf5(dataset: TimeSeriesDataset, path: Path, *, stored_hash: str | None):
-    """Write `dataset` in the layout of `to_xarray` of
-    `scripts/data_generation/generate_ode_data.py`, with `stored_hash` as the
-    `content_hash` attribute, or without the attribute when it is `None`."""
-    attrs: dict[str, float | str] = {"period": 1.0}
+def _rewrite_hash(source: Path, target: Path, stored_hash: str | None):
+    """Copy the file `source` to `target` with `stored_hash` as its `content_hash`
+    attribute, or without the attribute when it is `None`."""
+    stored = xr.load_dataset(source, engine="h5netcdf")
+    stored.attrs.pop("content_hash")
     if stored_hash is not None:
-        attrs["content_hash"] = stored_hash
-    xr.Dataset(
-        data_vars={
-            "trajectories": xr.DataArray(
-                dataset.u, dims=["traj", "time", "dim"], coords={"time": dataset.t[0]}
-            ),
-            "lyapunovs": (["dim"], np.zeros(dataset.u.shape[-1])),
-        },
-        attrs=attrs,
-    ).to_netcdf(path, engine="h5netcdf")
+        stored.attrs["content_hash"] = stored_hash
+    stored.to_netcdf(target, engine="h5netcdf")
 
 
 @pytest.fixture(scope="module")
 def clean() -> TimeSeriesDataset:
     """Clean Lorenz63 data: 8 trajectories of 2000 points at a step of 0.01, enough
     points that the variance bound below detects noise 1.5 times too large at a noise
-    level of 0.1 or more."""
-    return generate_ode_dataset(
-        # The cast is type-level only: ty reads equinox's metaclass as returning
-        # `Module`.
-        cast(Lorenz63, Lorenz63()),
-        t_burnin=50.0,
-        t_span=(0.0, 20.0),
-        dt=0.01,
-        n_data=8,
-        seed=0,
-        solver_config=SOLVER["data"],
-    )
+    level of 0.1 or more. The period and the spectrum are placeholders that the file
+    layout needs."""
+    return replace(lorenz63_dataset(8, 20.0, seed=0), period=1.0, lyapunovs=np.zeros(3))
 
 
 @pytest.fixture(scope="module")
@@ -60,7 +44,7 @@ def train_path(
 ) -> Path:
     """`clean` written to a file with its content hash."""
     path = tmp_path_factory.mktemp("data") / "lorenz63_train.hdf5"
-    write_hdf5(clean, path, stored_hash=clean.content_hash)
+    clean.to_hdf5(path)
     return path
 
 
@@ -101,7 +85,7 @@ def test_two_splits_of_one_view_get_different_noise(
     # The last trajectory first: another clean array of the same shape.
     other_clean = replace(clean, t=clean.t[::-1].copy(), u=clean.u[::-1].copy())
     other_path = tmp_path / "lorenz63_validation.hdf5"
-    write_hdf5(other_clean, other_path, stored_hash=other_clean.content_hash)
+    other_clean.to_hdf5(other_path)
     train, view = load_view(
         train_path, num_trajectories=None, noise_level=0.1, noise_seed=0
     )
@@ -136,18 +120,87 @@ def test_noise_is_fixed_by_its_seed(train_path: Path, seed: int, other_seed: int
     np.testing.assert_array_equal(split.clean.u, reloaded.u)
 
 
-def test_content_hash_survives_a_write_and_a_load(
+def test_a_dataset_survives_a_write_and_a_load(
     clean: TimeSeriesDataset, tmp_path: Path
 ):
-    """A loaded file has the hash of the arrays written, with or without the stored
-    attribute."""
-    with_hash = tmp_path / "with_hash.hdf5"
-    without_hash = tmp_path / "without_hash.hdf5"
-    write_hdf5(clean, with_hash, stored_hash=clean.content_hash)
-    write_hdf5(clean, without_hash, stored_hash=None)
+    """`from_hdf5` reads back what `to_hdf5` wrote, with the same content hash."""
+    path = tmp_path / "lorenz63.hdf5"
+    clean.to_hdf5(path)
+    loaded = TimeSeriesDataset.from_hdf5(path)
 
-    assert TimeSeriesDataset.from_hdf5(with_hash).content_hash == clean.content_hash
-    assert TimeSeriesDataset.from_hdf5(without_hash).content_hash == clean.content_hash
+    assert loaded.content_hash == clean.content_hash
+    np.testing.assert_array_equal(loaded.t, clean.t)
+    np.testing.assert_array_equal(loaded.u, clean.u)
+    assert loaded.period == clean.period
+    np.testing.assert_array_equal(loaded.lyapunovs, clean.lyapunovs)
+
+
+def test_to_hdf5_raises_on_what_the_file_cannot_store(
+    clean: TimeSeriesDataset, tmp_path: Path
+):
+    """A dataset whose trajectories have different times, or that has no period, is
+    not written."""
+    shifted = clean.t.copy()
+    shifted[1] += 1.0
+    with pytest.raises(ValueError, match="different times"):
+        replace(clean, t=shifted).to_hdf5(tmp_path / "shifted.hdf5")
+    with pytest.raises(ValueError, match="stores a period"):
+        replace(clean, period=None).to_hdf5(tmp_path / "no_period.hdf5")
+
+
+def test_a_file_without_a_stored_hash_raises(train_path: Path, tmp_path: Path):
+    """A file without the `content_hash` attribute does not load."""
+    path = tmp_path / "without_hash.hdf5"
+    _rewrite_hash(train_path, path, stored_hash=None)
+    with pytest.raises(ValueError, match="stores no content hash"):
+        TimeSeriesDataset.from_hdf5(path)
+
+
+def test_hash_arrays_is_pinned():
+    """`hash_arrays(t, u)` on two small arrays equals the value that
+    `hash_trajectories(t, u)` gave at commit `a799c80`, so that the content hash of a
+    stored dataset keeps its value."""
+    t = np.arange(6, dtype=np.float64).reshape(2, 3)
+    u = np.arange(12, dtype=np.float64).reshape(2, 3, 2)
+    assert (
+        hash_arrays(t, u)
+        == "e3f373aaf92deca1f669f4c46a6d6475450d1ce2b2ef86099708b68a692b1a4e"
+    )
+
+
+def test_standardization_of_its_own_source(clean: TimeSeriesDataset):
+    """The statistics of `u` standardize `u` to zero mean and unit standard deviation
+    per coordinate, the inverse returns `u`, and the source is the hash of `u`."""
+    standardization = Standardization.compute(clean.u)
+    standardized = np.asarray(standardization(jnp.asarray(clean.u)))
+
+    np.testing.assert_allclose(
+        np.mean(standardized, axis=(0, 1)), 0.0, atol=TOL["standardized_mean"]
+    )
+    np.testing.assert_allclose(
+        np.var(standardized, axis=(0, 1)), 1.0, atol=TOL["standardized_variance"]
+    )
+    np.testing.assert_allclose(
+        np.asarray(standardization.inverse(jnp.asarray(standardized))),
+        clean.u,
+        rtol=TOL["standardization_round_trip"],
+        atol=TOL["standardization_round_trip"],
+    )
+    assert standardization.source == hash_arrays(clean.u)
+
+
+def test_standardization_holds_numpy_arrays():
+    """A standardization built from JAX arrays holds float64 NumPy arrays."""
+    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
+    standardization = cast(
+        Standardization,
+        Standardization(
+            jnp.asarray([0.0, 1.0, 2.0]), jnp.asarray([1.0, 2.0, 3.0]), source="a" * 64
+        ),
+    )
+    for leaf in (standardization.mean, standardization.scale):
+        assert type(leaf) is np.ndarray
+        assert leaf.dtype == np.float64
 
 
 @given(data=st.data())
@@ -227,10 +280,10 @@ def test_views_that_differ_in_one_field_have_different_digests(change: str):
 
 
 def test_a_stored_hash_that_disagrees_with_the_arrays_raises(
-    clean: TimeSeriesDataset, tmp_path: Path
+    train_path: Path, tmp_path: Path
 ):
     """A file whose stored hash is not the hash of its arrays does not load."""
     path = tmp_path / "corrupt.hdf5"
-    write_hdf5(clean, path, stored_hash="0" * 64)
+    _rewrite_hash(train_path, path, stored_hash="0" * 64)
     with pytest.raises(ValueError, match="content hash"):
         TimeSeriesDataset.from_hdf5(path)

@@ -2,17 +2,14 @@
 batch of the efficient method against vanilla's."""
 
 from pathlib import Path
-from typing import cast
 
 import jax
 import numpy as np
 import pytest
-from helpers import SOLVER
+from helpers import lorenz63_dataset
 from hydra import compose, initialize_config_dir
 from hydra.utils import instantiate
-from neighborwatch.continuous import Lorenz63
 from neighborwatch.data.dataset import Coordinates, TimeSeriesDataset
-from neighborwatch.data.utils import generate_ode_dataset
 from neighborwatch.losses import Loss
 from neighborwatch.neighborhood.selection import build_neighbor_table
 from neighborwatch.training import VanillaTrainer
@@ -57,17 +54,7 @@ def compose_config(method: str, savedir: Path) -> DictConfig:
 @pytest.fixture(scope="module")
 def dataset() -> TimeSeriesDataset:
     """Standardized Lorenz63 data: 4 trajectories of 200 points at a step of 0.01."""
-    raw = generate_ode_dataset(
-        # The cast is type-level only: ty reads equinox's metaclass as returning
-        # `Module`.
-        cast(Lorenz63, Lorenz63()),
-        t_burnin=50.0,
-        t_span=(0.0, 2.0),
-        dt=0.01,
-        n_data=4,
-        seed=0,
-        solver_config=SOLVER["data"],
-    )
+    raw = lorenz63_dataset(4, 2.0, seed=0)
     return raw.standardize(Coordinates.of(raw))
 
 

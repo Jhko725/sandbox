@@ -9,9 +9,8 @@ import equinox as eqx
 import jax
 import numpy as np
 import pytest
-from helpers import SOLVER, TOL
+from helpers import lorenz63_dataset, TOL
 from jaxtyping import Array, Bool, Float, Int, PRNGKeyArray
-from neighborwatch.continuous import Lorenz63
 from neighborwatch.data.dataset import Coordinates, TimeSeriesDataset
 from neighborwatch.data.identity import DatasetView
 from neighborwatch.data.loaders import (
@@ -22,7 +21,6 @@ from neighborwatch.data.loaders import (
     RandomSampleBatching,
     SegmentLoader,
 )
-from neighborwatch.data.utils import generate_ode_dataset
 from neighborwatch.neighborhood import cache
 from neighborwatch.neighborhood.cache import (
     cache_key,
@@ -54,25 +52,10 @@ _DRAWS_PER_BATCH = 2000
 _NUM_BATCHES = 10
 
 
-def lorenz63(t_end: float, seed: int) -> TimeSeriesDataset:
-    """Clean Lorenz63 data: 4 trajectories at a step of 0.01 from 0 to `t_end`."""
-    return generate_ode_dataset(
-        # The cast is type-level only: ty reads equinox's metaclass as returning
-        # `Module`.
-        cast(Lorenz63, Lorenz63()),
-        t_burnin=50.0,
-        t_span=(0.0, t_end),
-        dt=0.01,
-        n_data=4,
-        seed=seed,
-        solver_config=SOLVER["data"],
-    )
-
-
 @pytest.fixture(scope="module")
 def clean() -> TimeSeriesDataset:
     """The clean training set, 4 trajectories of 250 points."""
-    return lorenz63(2.49, seed=0)
+    return lorenz63_dataset(4, 2.49, seed=0)
 
 
 @pytest.fixture(scope="module")
@@ -267,7 +250,7 @@ def test_validation_table_carries_the_training_radii(
     """The table of another split has the radii and the noise estimates of the
     training table, and one row per point of the split."""
     validation = (
-        lorenz63(2.49, seed=1)
+        lorenz63_dataset(4, 2.49, seed=1)
         .standardize(view.coordinates)
         .add_noise(_NOISE_LEVEL, seed=1)
     )

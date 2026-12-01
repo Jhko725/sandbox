@@ -1,15 +1,11 @@
 """Neighbor selection: the noise estimate, the radii and the neighbor table."""
 
-from typing import cast
-
 import jax
 import numpy as np
 import pytest
-from helpers import SOLVER, TOL
+from helpers import lorenz63_dataset, TOL
 from hypothesis import given, strategies as st
 from jaxtyping import Float, Int
-from neighborwatch.continuous import Lorenz63
-from neighborwatch.data.utils import generate_ode_dataset
 from neighborwatch.neighborhood.noise import estimate_noise_level, NoiseLevel
 from neighborwatch.neighborhood.selection import (
     build_neighbor_table,
@@ -132,17 +128,7 @@ _SMALL = 64  # fewer slots than many centers have allowed points
 def lorenz() -> Float[np.ndarray, "trajectories time dim"]:
     """Four standardized Lorenz63 trajectories of 1000 points at a step of 0.01, with
     Gaussian noise of standard deviation 0.01."""
-    dataset = generate_ode_dataset(
-        # The cast is type-level only: ty reads equinox's metaclass as returning
-        # `Module`.
-        cast(Lorenz63, Lorenz63()),
-        t_burnin=50.0,
-        t_span=(0.0, 10.0),
-        dt=0.01,
-        n_data=4,
-        seed=0,
-        solver_config=SOLVER["data"],
-    )
+    dataset = lorenz63_dataset(4, 10.0, seed=0)
     u = dataset.u[:, :1000]
     u = (u - u.mean(axis=(0, 1))) / u.std(axis=(0, 1))
     return u + 0.01 * np.random.default_rng(1).standard_normal(u.shape)

@@ -1,6 +1,5 @@
 """The trajectories of one dataset, their content hash and their coordinates."""
 
-import hashlib
 from collections.abc import Sequence
 from copy import replace
 from dataclasses import dataclass, field
@@ -10,28 +9,7 @@ import numpy as np
 import xarray as xr
 from jaxtyping import Float
 
-
-def hash_trajectories(
-    t: Float[np.ndarray, "samples time"], u: Float[np.ndarray, "samples time dim"]
-) -> str:
-    """The SHA-256 hex digest of `t` and then `u`, each as its dtype, its shape and its
-    bytes in C order.
-
-    **Arguments:**
-
-    - `t`: the times of each trajectory.
-    - `u`: the states of each trajectory.
-
-    **Returns:**
-
-    The 64-character hexadecimal digest. Two pairs of arrays have the same digest
-    exactly when their dtypes, shapes and values agree bit for bit.
-    """
-    digest = hashlib.sha256()
-    for array in (t, u):
-        digest.update(f"{array.dtype.str}{array.shape}".encode())
-        digest.update(np.ascontiguousarray(array).tobytes())
-    return digest.hexdigest()
+from ..utils.hashing import hash_arrays
 
 
 @dataclass(frozen=True, eq=False)
@@ -91,7 +69,7 @@ class TimeSeriesDataset:
         `None` when none was.
     - `coordinates`: the coordinates of `u`, or `None` for the coordinates of the
         system.
-    - `content_hash`: `hash_trajectories(t, u)`, computed at construction.
+    - `content_hash`: `hash_arrays(t, u)`, computed at construction.
     """
 
     t: Float[np.ndarray, "samples time"]
@@ -108,7 +86,7 @@ class TimeSeriesDataset:
                 f"t of shape {self.t.shape} does not match u of shape {self.u.shape}"
             )
         # The one write to a frozen field, at construction.
-        object.__setattr__(self, "content_hash", hash_trajectories(self.t, self.u))
+        object.__setattr__(self, "content_hash", hash_arrays(self.t, self.u))
 
     @property
     def dt(self) -> float:
@@ -178,11 +156,45 @@ class TimeSeriesDataset:
             coordinates=coordinates,
         )
 
+    def to_hdf5(self, filepath: str | Path) -> None:
+        """Write the dataset to `filepath` in the layout that `from_hdf5` reads.
+
+        The file holds the variable `trajectories` of the dimensions `traj`, `time`
+        and `dim`, with the coordinate `time`, the variable `lyapunovs` of the
+        dimension `dim`, and the attributes `period` and `content_hash`.
+
+        **Arguments:**
+
+        - `filepath`: the HDF5 file.
+
+        **Raises:**
+
+        `ValueError` when the trajectories have different times, since the file stores
+        one time axis, or when the period or the Lyapunov spectrum is `None`, since
+        the file stores both.
+        """
+        if not np.array_equal(self.t, np.broadcast_to(self.t[0], self.t.shape)):
+            raise ValueError("the trajectories have different times")
+        if self.period is None or self.lyapunovs is None:
+            raise ValueError(
+                "the file stores a period and a Lyapunov spectrum, and this dataset "
+                f"has period={self.period} and lyapunovs={self.lyapunovs}"
+            )
+        xr.Dataset(
+            data_vars={
+                "trajectories": xr.DataArray(
+                    self.u, dims=["traj", "time", "dim"], coords={"time": self.t[0]}
+                ),
+                "lyapunovs": (["dim"], self.lyapunovs),
+            },
+            attrs={"period": float(self.period), "content_hash": self.content_hash},
+        ).to_netcdf(filepath, engine="h5netcdf")
+
     @classmethod
     def from_hdf5(
         cls, filepath: str | Path, time_slice: slice | None = None
     ) -> "TimeSeriesDataset":
-        """Load the dataset that `generate_ode_data.py` wrote to `filepath`.
+        """Load the dataset stored at `filepath` in the layout of `to_hdf5`.
 
         **Arguments:**
 
@@ -195,8 +207,8 @@ class TimeSeriesDataset:
 
         **Raises:**
 
-        `ValueError` when the file stores a content hash that differs from the hash of
-        its arrays. A file without a stored hash is accepted, and its hash is computed.
+        `ValueError` when the file stores no content hash, or one that differs from the
+        hash of its arrays.
         """
         stored = xr.load_dataset(filepath, engine="h5netcdf")
         times = stored.coords["time"].to_numpy()
@@ -209,7 +221,9 @@ class TimeSeriesDataset:
             coordinates=None,
         )
         stored_hash = stored.attrs.get("content_hash")
-        if stored_hash is not None and stored_hash != dataset.content_hash:
+        if stored_hash is None:
+            raise ValueError(f"{filepath} stores no content hash")
+        if stored_hash != dataset.content_hash:
             raise ValueError(
                 f"{filepath} stores the content hash {stored_hash}, but its arrays "
                 f"hash to {dataset.content_hash}"

@@ -61,6 +61,7 @@ clean = [
     "src/neighborwatch/data",
     "src/neighborwatch/losses",
     "src/neighborwatch/neighborhood",
+    "src/neighborwatch/transforms",
 ]
 
 [tool.ruff]
@@ -90,7 +91,7 @@ convention = "google"  # the section parser; only the selected D rules run
 [tool.ruff.lint.per-file-ignores]
 # The D and C901 rules apply to the clean scope only (R6): everything outside it is
 # exempt. This pattern copies the `clean` list above, which ruff cannot read.
-"!{tests/**,scripts/checks/**,scripts/docs/**,src/neighborwatch/continuous/**,src/neighborwatch/models/**,src/neighborwatch/data/**,src/neighborwatch/losses/**,src/neighborwatch/neighborhood/**}" = ["D", "C901"]
+"!{tests/**,scripts/checks/**,scripts/docs/**,src/neighborwatch/continuous/**,src/neighborwatch/models/**,src/neighborwatch/data/**,src/neighborwatch/losses/**,src/neighborwatch/neighborhood/**,src/neighborwatch/transforms/**}" = ["D", "C901"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "dataclasses.replace".msg = "use copy.replace (Python 3.13, this project's floor)"

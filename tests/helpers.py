@@ -1,13 +1,16 @@
 # From UniversalForceReconstruction tests/helpers.py at b80a341.
-"""Shared test helpers: the named tolerances ``TOL``, solver settings ``SOLVER`` and
-the linear field and the linear neural ODE that several test files build."""
+"""Shared test helpers: the named tolerances ``TOL``, solver settings ``SOLVER``, the
+linear field and the linear neural ODE that several test files build, and the clean
+Lorenz63 data of the tests."""
 
 from typing import cast
 
 import equinox as eqx
 import jax
 from jaxtyping import Array, Float
-from neighborwatch.continuous import AbstractVectorField, SolverConfig
+from neighborwatch.continuous import AbstractVectorField, Lorenz63, SolverConfig
+from neighborwatch.data.dataset import TimeSeriesDataset
+from neighborwatch.data.utils import generate_ode_dataset
 from neighborwatch.models import NeuralODE
 
 
@@ -30,6 +33,12 @@ TOL: dict[str, float] = {
     # of data standardized by their own statistics against 1, equal up to float64
     # rounding.
     "standardized_variance": 1e-12,
+    # Absolute, in the units of the standardized state: the mean of data standardized
+    # by their own statistics against 0, equal up to float64 rounding.
+    "standardized_mean": 1e-12,
+    # Absolute and relative, in the units of the state: a standardization followed by
+    # its inverse against the states it started from, equal up to float64 rounding.
+    "standardization_round_trip": 1e-12,
     # In standard deviations of a sample statistic: the bound of a test that compares
     # a sample variance with its expectation, two-sided, false alarm about 6e-7.
     "sampling_sigmas": 5.0,
@@ -78,3 +87,34 @@ def linear_ode(weight: Float[Array, "dim dim"], solver: SolverConfig) -> NeuralO
     layer = eqx.tree_at(lambda layer_: layer_.weight, layer, weight)
     # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
     return cast(NeuralODE, NeuralODE(network=layer, solver=solver, dim=dim))
+
+
+def lorenz63_dataset(
+    num_trajectories: int, t_end: float, *, seed: int
+) -> TimeSeriesDataset:
+    """Clean Lorenz63 data at a step of 0.01 from time 0 to `t_end`, end excluded.
+
+    Each initial state is a standard normal draw run for 50 time units first, so that
+    the trajectories start on the attractor; the solve uses `SOLVER["data"]`.
+
+    **Arguments:**
+
+    - `num_trajectories`: the number of trajectories.
+    - `t_end`: the end of the recorded times.
+    - `seed`: the seed of the key that draws the initial states.
+
+    **Returns:**
+
+    The dataset in the coordinates of the system, without period or Lyapunov spectrum.
+    """
+    return generate_ode_dataset(
+        # The cast is type-level only: ty reads equinox's metaclass as returning
+        # `Module`.
+        cast(Lorenz63, Lorenz63()),
+        t_burnin=50.0,
+        t_span=(0.0, t_end),
+        dt=0.01,
+        n_data=num_trajectories,
+        seed=seed,
+        solver_config=SOLVER["data"],
+    )

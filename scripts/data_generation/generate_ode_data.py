@@ -11,7 +11,7 @@ from hydra.core.hydra_config import HydraConfig
 from jaxtyping import Array, Float
 from neighborwatch.analysis import lyapunov_gr, period_from_average_power_spectrum
 from neighborwatch.continuous import solve_ode, SolverConfig
-from neighborwatch.data.dataset import hash_trajectories
+from neighborwatch.utils.hashing import hash_arrays
 from omegaconf import DictConfig
 
 
@@ -27,7 +27,7 @@ def to_xarray(
     # The content hash is of the arrays that TimeSeriesDataset.from_hdf5 reads back:
     # the times repeated for each trajectory, and the states.
     times = np.tile(np.asarray(ts), (us.shape[0], 1))
-    content_hash = hash_trajectories(times, np.asarray(us))
+    content_hash = hash_arrays(times, np.asarray(us))
     trajectories = xr.DataArray(
         data=us, dims=["traj", "time", "dim"], coords={"time": ts}
     )

@@ -18,6 +18,7 @@ import numpy as np
 from jaxtyping import Float, PRNGKeyArray
 
 from ..data.identity import DatasetView
+from ..utils.hashing import hash_arrays
 from . import selection
 from .noise import NoiseLevel
 from .selection import build_neighbor_table, search_neighbors, SelectionSettings
@@ -66,14 +67,6 @@ def cache_key(view: DatasetView, settings: SelectionSettings) -> str:
         digest.update(part.encode())
         digest.update(b"\0")
     return digest.hexdigest()[:16]
-
-
-def _hash_array(u: Float[np.ndarray, "trajectories time dim"]) -> str:
-    """The SHA-256 hex digest of the dtype, the shape and the C-order bytes of `u`."""
-    digest = hashlib.sha256()
-    digest.update(f"{u.dtype.str}{u.shape}".encode())
-    digest.update(np.ascontiguousarray(u).tobytes())
-    return digest.hexdigest()
 
 
 def _read_table(path: Path, u_hash: str) -> NeighborTable:
@@ -145,7 +138,7 @@ def load_or_build_table(
     cache entry was built from other data, and it is not rebuilt silently.
     """
     path = Path(cache_dir) / cache_key(view, settings) / _TABLE_FILE
-    u_hash = _hash_array(u)
+    u_hash = hash_arrays(u)
     if path.exists():
         return _read_table(path, u_hash)
     table = build(u, settings, key=key)
