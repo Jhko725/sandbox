@@ -9,10 +9,9 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 import scipy.linalg
-from helpers import SOLVER, TOL
+from helpers import LinearField, SOLVER, TOL
 from hypothesis import given
 from hypothesis.extra.numpy import arrays
-from jaxtyping import Array, Float
 from neighborwatch.analysis.jacobian import jacobian
 from neighborwatch.continuous import (
     AbstractVectorField,
@@ -25,6 +24,7 @@ from neighborwatch.continuous import (
     solve_ode,
     solve_ode_batch,
     SolverConfig,
+    VariationalEquations,
 )
 from neighborwatch.transforms import Standardize, TransformedODE
 from oracles import (
@@ -97,17 +97,6 @@ def test_standardized_field(u: np.ndarray, mean: np.ndarray, std: np.ndarray):
     )
 
 
-class _Linear(AbstractVectorField):
-    """The linear field `x' = A x`."""
-
-    matrix: Float[Array, "dim dim"]
-    dim: int = eqx.field(static=True)
-
-    def vector_field(self, u: Float[Array, " dim"]) -> Float[Array, " dim"]:
-        """The product `A u`."""
-        return self.matrix @ u
-
-
 @given(
     matrix=arrays(np.float64, (3, 3), elements=st.floats(-1.0, 1.0)),
     u0=states(3, 1.0),
@@ -116,12 +105,72 @@ def test_solve_ode_linear(matrix: np.ndarray, u0: np.ndarray):
     """`solve_ode` on `x' = A x` equals `expm(A t) x0`, by SciPy."""
     ts = jnp.linspace(0.0, 1.0, 5)
     # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
-    field = cast(_Linear, _Linear(jnp.asarray(matrix), dim=3))
+    field = cast(LinearField, LinearField(jnp.asarray(matrix), dim=3))
     solution = solve_ode(field, ts, jnp.asarray(u0), SOLVER["tight"])
     expected = np.stack([scipy.linalg.expm(matrix * t) @ u0 for t in np.asarray(ts)])
     np.testing.assert_allclose(
         solution, expected, rtol=TOL["linear_solve"], atol=TOL["linear_solve"]
     )
+
+
+@given(
+    center=states(3, 30.0),
+    displacements=arrays(np.float64, (4, 3), elements=st.floats(-1.0, 1.0)),
+)
+def test_variational_unpack_inverts_pack(center: np.ndarray, displacements: np.ndarray):
+    """`unpack(pack(c, d))` returns `c` and `d`, also under a leading time axis."""
+    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
+    equations = cast(
+        VariationalEquations,
+        VariationalEquations(Lorenz63(), order=2, num_displacements=4),
+    )
+    state = equations.pack(jnp.asarray(center), jnp.asarray(displacements))
+    assert state.shape == (equations.dim,)
+    for u in (state, jnp.stack((state, state))):
+        center_, displacements_ = equations.unpack(u)
+        np.testing.assert_array_equal(center_, np.broadcast_to(center, center_.shape))
+        np.testing.assert_array_equal(
+            displacements_, np.broadcast_to(displacements, displacements_.shape)
+        )
+
+
+@given(
+    center=states(3, 30.0),
+    displacements=arrays(np.float64, (4, 3), elements=st.floats(-1.0, 1.0)),
+)
+def test_variational_first_order_is_jacobian(
+    center: np.ndarray, displacements: np.ndarray
+):
+    """At order 1 the center moves by the field and each displacement `d` by
+    `J(c) d`, with the hand-written Jacobian of Lorenz63 as the oracle."""
+    # The casts are type-level only: ty reads equinox's metaclass as returning `Module`.
+    system = cast(Lorenz63, Lorenz63())
+    equations = cast(
+        VariationalEquations,
+        VariationalEquations(system, order=1, num_displacements=4),
+    )
+    c, d = jnp.asarray(center), jnp.asarray(displacements)
+    center_rate, displacement_rates = equations.unpack(
+        equations.vector_field(equations.pack(c, d))
+    )
+    np.testing.assert_allclose(
+        center_rate,
+        system.vector_field(c),
+        rtol=TOL["jacobian"],
+        atol=TOL["jacobian"],
+    )
+    np.testing.assert_allclose(
+        displacement_rates,
+        d @ lorenz63_jacobian(system, c).T,
+        rtol=TOL["jacobian"],
+        atol=TOL["jacobian"],
+    )
+
+
+def test_variational_rejects_unknown_order():
+    """An order other than 1 or 2 raises."""
+    with pytest.raises(ValueError, match="order must be 1 or 2"):
+        VariationalEquations(Lorenz63(), order=3, num_displacements=1)
 
 
 # One program for each batch size, whatever the states and the matrix, since both
@@ -145,7 +194,7 @@ def test_solve_ode_batch_matches_solve_ode(
     """
     ts = jnp.linspace(0.0, 1.0, 5)
     # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
-    field = cast(_Linear, _Linear(jnp.asarray(matrix), dim=3))
+    field = cast(LinearField, LinearField(jnp.asarray(matrix), dim=3))
     batched = _solve_ode_batch(
         field, ts, jnp.asarray(u0s), SOLVER["tight"], batch_size=batch_size
     )

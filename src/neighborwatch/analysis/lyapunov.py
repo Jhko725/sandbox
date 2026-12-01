@@ -1,10 +1,15 @@
-import diffrax as dfx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
 from jaxtyping import Array, Float
 
-from ..continuous import AbstractVectorField, ode_term, TangentODE
+from ..continuous import (
+    AbstractVectorField,
+    solve_ode,
+    solve_ode_batch,
+    SolverConfig,
+    VariationalEquations,
+)
 from ..linalg import gram_schmidt
 
 
@@ -12,33 +17,21 @@ def lyapunov_naive(
     ode: AbstractVectorField,
     u0: Float[Array, " dim"],
     t: Float[Array, " time_perturb"],
-    solver=dfx.Tsit5(),
-    rtol=1e-6,
-    atol=1e-6,
-    **diffeqsolve_kwargs,
+    config: SolverConfig,
 ) -> tuple[Float[Array, "time_perturb dim"], Float[Array, "time_perturb dim"]]:
     """Evaluate the local Lyapunov exponent by naively integrating the tangent dynamics.
 
     For long time calculations, this method is unstable and result in unreliable
     estimate of the Lyapunov exponents.
     """
-    ode_tangent = TangentODE(ode)
-    u0_tangent = (u0, jnp.identity(ode.dim))
+    # The tangent vectors are the displacements of the variational equations at first
+    # order, one per component of the state.
+    equations = VariationalEquations(ode, order=1, num_displacements=ode.dim)
+    states = solve_ode(equations, t, equations.pack(u0, jnp.identity(ode.dim)), config)
+    u, displacements = equations.unpack(states)
 
-    u, u_tangent = dfx.diffeqsolve(
-        ode_term(ode_tangent.vector_field),
-        solver,
-        t[0],
-        t[-1],
-        None,
-        u0_tangent,
-        None,
-        saveat=dfx.SaveAt(ts=t),
-        stepsize_controller=dfx.PIDController(rtol=rtol, atol=atol),
-        **diffeqsolve_kwargs,
-    ).ys
-
-    eigvals = jnp.linalg.svdvals(u_tangent)
+    # The displacements are rows; their singular values are those of the columns.
+    eigvals = jnp.linalg.svdvals(jnp.swapaxes(displacements, -1, -2))
 
     Dt = jnp.expand_dims(t - t[0], axis=-1)
     lya = jnp.log(eigvals) / Dt
@@ -50,38 +43,32 @@ def lyapunov_gr(
     ode: AbstractVectorField,
     u0: Float[Array, " dim"],
     t: Float[Array, " time_perturb"],
-    solver=dfx.Tsit5(),
-    rtol=1e-6,
-    atol=1e-6,
-    **diffeqsolve_kwargs,
+    config: SolverConfig,
 ) -> tuple[Float[Array, "time_perturb dim"], Float[Array, "time_perturb dim"]]:
     """Evaluate the local Lyapunov exponent by integrating the tangent dynamics
     and performing Gram-Schmidt orthonormalization every time step to prevent the
     the tangent vectors from collapsing onto the largest eigenvector direction."""
-    ode_tangent = TangentODE(ode)
-    u0_tangent = (u0, jnp.identity(ode.dim))
+    # The tangent vectors are the displacements of the variational equations at first
+    # order, one per component of the state.
+    equations = VariationalEquations(ode, order=1, num_displacements=ode.dim)
     log_norm_sum = jnp.zeros(ode.dim)
 
-    carry = t[0], u0_tangent, log_norm_sum
+    carry = t[0], u0, jnp.identity(ode.dim), log_norm_sum
 
     def _inner(carry, t1):
-        t0, u0_tangent_, log_norm_sum0 = carry
-        u1, u1_tangent = dfx.diffeqsolve(
-            ode_term(ode_tangent.vector_field),
-            solver,
-            t0,
-            t1,
-            None,
-            u0_tangent_,
-            None,
-            saveat=dfx.SaveAt(t1=True),
-            stepsize_controller=dfx.PIDController(rtol=rtol, atol=atol),
-            **diffeqsolve_kwargs,
-        ).ys
-        u1_tangent_gr, u1_tangent_norm = gram_schmidt(u1_tangent[0])
-        log_norm_sum1 = log_norm_sum0 + jnp.log(u1_tangent_norm)
-        carry_new = t1, (u1[0], u1_tangent_gr), log_norm_sum1
-        return carry_new, (log_norm_sum1, u1[0])
+        t0, u0_, tangent0, log_norm_sum0 = carry
+        state1 = solve_ode(
+            equations,
+            jnp.stack((t0, t1)),
+            equations.pack(u0_, tangent0.T),
+            config,
+        )[-1]
+        u1, displacements1 = equations.unpack(state1)
+        # gram_schmidt reads the tangent vectors as columns; the displacements are rows.
+        tangent1_gr, tangent1_norm = gram_schmidt(displacements1.T)
+        log_norm_sum1 = log_norm_sum0 + jnp.log(tangent1_norm)
+        carry_new = t1, u1, tangent1_gr, log_norm_sum1
+        return carry_new, (log_norm_sum1, u1)
 
     _, (log_norm_sums, u_vals) = jax.lax.scan(_inner, carry, t[1:])
     log_norm_sums = jnp.concatenate(
@@ -107,13 +94,10 @@ def lyapunov_nonlinear(
     ode: AbstractVectorField,
     u0: Float[Array, " dim"],
     t: Float[Array, " time_perturb"],
-    solver=dfx.Tsit5(),
-    rtol=1e-6,
-    atol=1e-6,
+    config: SolverConfig,
+    key: jax.random.PRNGKey,
     norm_perturb: float = 1e-6,
     num_perturbs: int = 25,
-    key: jax.random.PRNGKey = jax.random.PRNGKey(0),
-    **diffeqsolve_kwargs,
 ) -> tuple[Float[Array, " time_perturb"], Float[Array, "time_perturb dim"]]:
     """Evaluate the local Lyapunov exponent by integrating trajectories from
     perturbed initial positions, then calculating the divergence of trajectories
@@ -127,27 +111,13 @@ def lyapunov_nonlinear(
     compute intensive than the other methods.
     """
 
-    @jax.vmap
-    def diffeqsolve_batch(u0):
-        u = dfx.diffeqsolve(
-            ode_term(ode.vector_field),
-            solver,
-            t[0],
-            t[-1],
-            None,
-            u0,
-            None,
-            saveat=dfx.SaveAt(ts=t),
-            stepsize_controller=dfx.PIDController(rtol=rtol, atol=atol),
-            **diffeqsolve_kwargs,
-        ).ys
-        return u
-
     u0_total: Float[Array, "n_perturbs+1 dim"] = jnp.concatenate(
         (jnp.expand_dims(u0, 0), perturb(u0, norm_perturb, num_perturbs, key)), axis=0
     )
 
-    u_total: Float[Array, "n_perturbs+1 time_perturb dim"] = diffeqsolve_batch(u0_total)
+    u_total: Float[Array, "n_perturbs+1 time_perturb dim"] = solve_ode_batch(
+        ode, t, u0_total, config, batch_size=0
+    )
     u, u_perturbs = u_total[0], u_total[1:]
 
     error_norm = jnp.mean(jnp.linalg.norm(u_perturbs - u, axis=-1), axis=0)
@@ -158,7 +128,9 @@ def lyapunov_nonlinear(
 @eqx.filter_jit
 def calculate_lyapunov(model, t, u0, batch_size: int):
     lyas = jax.lax.map(
-        lambda u0_: lyapunov_gr(model, u0_, t, rtol=1e-7, atol=1e-7, max_steps=None)[0],
+        lambda u0_: lyapunov_gr(
+            model, u0_, t, SolverConfig(rtol=1e-7, atol=1e-7, max_steps=None)
+        )[0],
         u0,
         batch_size=batch_size,
     )

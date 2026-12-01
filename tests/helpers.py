@@ -1,13 +1,13 @@
 # From UniversalForceReconstruction tests/helpers.py at b80a341.
 """Shared test helpers: the named tolerances ``TOL``, solver settings ``SOLVER`` and
-the linear neural ODE that several test files build."""
+the linear field and the linear neural ODE that several test files build."""
 
 from typing import cast
 
 import equinox as eqx
 import jax
 from jaxtyping import Array, Float
-from neighborwatch.continuous import SolverConfig
+from neighborwatch.continuous import AbstractVectorField, SolverConfig
 from neighborwatch.models import NeuralODE
 
 
@@ -43,6 +43,10 @@ TOL: dict[str, float] = {
     # Absolute, in the units of the state: two adaptive solves at SOLVER["tight"] of
     # the same neighborhood by different systems of equations.
     "propagation": 1e-8,
+    # Absolute, in the units of a Lyapunov exponent (one over time): the error that the
+    # adaptive solves at SOLVER["tight"] add to an exponent over a span of 200 time
+    # units, beside the bound of the initial frame that the test derives.
+    "lyapunov_solve": 1e-8,
 }
 
 # Solver settings of the tests, each with what it is for.
@@ -58,6 +62,17 @@ SOLVER: dict[str, SolverConfig] = {
     # As "bounded", but a failed solve returns non-finite states instead of raising.
     "bounded_no_throw": SolverConfig(rtol=1e-8, atol=1e-8, max_steps=4096, throw=False),
 }
+
+
+class LinearField(AbstractVectorField):
+    """The linear field `x' = A x`."""
+
+    matrix: Float[Array, "dim dim"]
+    dim: int = eqx.field(static=True)
+
+    def vector_field(self, u: Float[Array, " dim"]) -> Float[Array, " dim"]:
+        """The product `A u`."""
+        return self.matrix @ u
 
 
 def linear_ode(weight: Float[Array, "dim dim"], solver: SolverConfig) -> NeuralODE:

@@ -75,7 +75,10 @@ def main(cfg: DictConfig) -> None:
     ) -> Float[Array, " D"]:
         lyas: Float[Array, "B T_lya D"] = eqx.filter_vmap(
             lambda _u0: lyapunov_gr(
-                ode, _u0, _ts, rtol=cfg.system.rtol, atol=cfg.system.atol
+                ode,
+                _u0,
+                _ts,
+                SolverConfig(rtol=cfg.system.rtol, atol=cfg.system.atol),
             )[0]
         )(u0)
         return jnp.mean(lyas[:, -1], axis=0)

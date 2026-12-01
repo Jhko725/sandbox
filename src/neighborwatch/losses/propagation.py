@@ -12,55 +12,12 @@ import dataclasses
 from collections.abc import Callable
 from typing import cast
 
-import diffrax as dfx
 import equinox as eqx
 import jax.numpy as jnp
 from jaxtyping import Array, Float
 
-from neighborwatch.continuous import ode_term
+from neighborwatch.continuous import solve_ode, VariationalEquations
 from neighborwatch.models import AbstractDynamicsModel, AbstractVectorFieldModel
-
-
-class _VariationalEquations(eqx.Module):
-    """The model's vector field for a center, with its Taylor expansion to `order` for
-    the displacement of each neighbor.
-
-    The state is the pair `(center, displacements)`. The expansion is evaluated at the
-    neighbor position `center + displacement` by forward-mode derivatives of the model's
-    vector field along `neighbor - center`, so that the arithmetic is that of the
-    neighborhood flow of the submitted method (commit `3b12b0d`).
-    """
-
-    model: AbstractVectorFieldModel
-    order: int = eqx.field(static=True)
-
-    def vector_field(
-        self,
-        u: tuple[Float[Array, " dim"], Float[Array, "neighbors dim"]],
-    ) -> tuple[Float[Array, " dim"], Float[Array, "neighbors dim"]]:
-        """The time derivatives of the center and of each displacement."""
-        center, displacements = u
-        neighbors = center + displacements
-
-        def first(center_, neighbor_):
-            return eqx.filter_jvp(
-                self.model.vector_field, (center_,), (neighbor_ - center_,)
-            )
-
-        def second(center_, neighbor_):
-            # The derivative of `J(y) w` along `w` is `H(y)[w, w] - J(y) w`, since `w`
-            # depends on `y`; `1.5 J w + 0.5 (H[w, w] - J w)` is `J w + H[w, w] / 2`.
-            (center_rate, linear), (_, curvature) = eqx.filter_jvp(
-                lambda center__: first(center__, neighbor_),
-                (center_,),
-                (neighbor_ - center_,),
-            )
-            return center_rate, 1.5 * linear + 0.5 * curvature
-
-        expansion = first if self.order == 1 else second
-        return eqx.filter_vmap(expansion, in_axes=(None, 0), out_axes=(None, 0))(
-            center, neighbors
-        )
 
 
 def _solve_variational(
@@ -72,24 +29,15 @@ def _solve_variational(
 ) -> tuple[Float[Array, "time dim"], Float[Array, "time neighbors dim"]]:
     """Solve the variational equations of `order` with the settings of `model.solver`,
     and return the center and the neighbors at the times `ts`."""
-    solver = model.solver
     # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
-    equations = cast(_VariationalEquations, _VariationalEquations(model, order))
-    solution = dfx.diffeqsolve(
-        ode_term(equations.vector_field),
-        solver.solver,
-        ts[0],
-        ts[-1],
-        solver.dt0,
-        (center0, neighbors0 - center0),
-        saveat=dfx.SaveAt(ts=ts),
-        stepsize_controller=solver.stepsize_controller(ts),
-        max_steps=solver.max_steps,
-        throw=solver.throw,
+    equations = cast(
+        VariationalEquations,
+        VariationalEquations(model, order, num_displacements=neighbors0.shape[0]),
     )
-    # The cast is type-level only: diffrax types `ys` as a pytree, and the tuple state
-    # comes back as a tuple of arrays.
-    centers, displacements = cast(tuple[Array, Array], solution.ys)
+    states = solve_ode(
+        equations, ts, equations.pack(center0, neighbors0 - center0), model.solver
+    )
+    centers, displacements = equations.unpack(states)
     return centers, centers[:, None] + displacements
 
 
