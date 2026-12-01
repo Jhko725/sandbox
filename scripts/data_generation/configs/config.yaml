@@ -13,4 +13,9 @@ num_trajectories:
 
 key: 0
 
+# The number of solves run at once, by the convention of jax.lax.map: 0 solves every
+# trajectory of a split in one vmap. The content hash of a stored file depends on it,
+# since a batched solve rounds differently from an unbatched one.
+batch_size: 0
+
 savedir: "./data/take3"
