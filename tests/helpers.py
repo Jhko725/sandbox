@@ -56,6 +56,10 @@ TOL: dict[str, float] = {
     # adaptive solves at SOLVER["tight"] add to an exponent over a span of 200 time
     # units, beside the bound of the initial frame that the test derives.
     "lyapunov_solve": 1e-8,
+    # Absolute, in the units of the entries of a linear vector field's matrix (one over
+    # time): a linear neural ODE after 200 Adam steps on exact solutions of a linear
+    # system against the system's matrix; the fit reaches about 1e-4.
+    "trainer_fit": 1e-3,
 }
 
 # Solver settings of the tests, each with what it is for.

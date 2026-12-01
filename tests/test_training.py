@@ -1,7 +1,13 @@
 # From deep_isochron tests/test_training.py at f762816.
-"""The service modules of the trainer: loggers, the checkpointer and the schedule.
+"""The trainer and its service modules: loggers, the checkpointer and the schedule.
 
-The loggers: `DelayedLogger` forwarding one call late and flushing on ``close``, and
+The trainer: a linear neural ODE fitted to exact solutions of a linear system
+converging with every step logged, two runs giving the same state, a leaf outside
+`is_trainable` staying fixed, the loop stopping when the batches end and evaluating
+every `eval_every` steps, a float32 batch refused, a non-finite validation metric
+stopping the run before that state is checkpointed, the final step checkpointed
+whatever the save policy, and a schedule with other names than the loss refused. The
+loggers: `DelayedLogger` forwarding one call late and flushing on ``close``, and
 `PrintLogger` thinning and formatting. The checkpointer: an Orbax round trip of a small
 state with the best and the latest step kept, `best_step` reading the best step from
 the directory, and a missing metric raising `KeyError`. The schedule: `Constant`
@@ -9,18 +15,33 @@ returning its mapping at every step with no state.
 """
 
 import io
+from collections.abc import Mapping
 from contextlib import redirect_stdout
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import equinox as eqx
 import jax
 import jax.numpy as jnp
+import numpy as np
+import optax
 import pytest
+import scipy.linalg
+from helpers import linear_ode, SOLVER, TOL
 from jaxtyping import Array, Float, Int
-from neighborwatch.training.checkpoint import OrbaxCheckpointer
+from neighborwatch.data.loaders import Batch
+from neighborwatch.losses import Loss, TrajectoryTerm
+from neighborwatch.models import NeuralODE
+from neighborwatch.training.checkpoint import Checkpointer, OrbaxCheckpointer
 from neighborwatch.training.loggers import DelayedLogger, ListLogger, PrintLogger
 from neighborwatch.training.schedules import Constant
+from neighborwatch.training.trainer import Trainer
+
+
+# The linear system that the trainer's tests fit: a slowly damped rotation.
+_SYSTEM_MATRIX = np.asarray([[-0.1, 1.0], [-1.0, -0.1]])
+_SEGMENT_TIMES = np.linspace(0.0, 1.0, 6)
+_CENTERS_PER_BATCH = 8
 
 
 class ToyState(eqx.Module):
@@ -53,6 +74,78 @@ def kept_steps(
         for step, metric in enumerate(metrics, start=1):
             checkpointer.save(step, toy_state(step), {"val/trajectory_loss": metric})
         return checkpointer.steps, checkpointer.best_step()
+
+
+def linear_system_batches(
+    num_batches: int, *, seed: int, dtype: type = np.float64
+) -> list[Batch]:
+    """Batches of exact solutions of `x' = A x` for `_SYSTEM_MATRIX`, without
+    neighbors.
+
+    Each center's segment starts at a standard normal draw and is advanced over
+    `_SEGMENT_TIMES` by SciPy's matrix exponential, an oracle independent of the
+    solver that the model uses.
+
+    **Arguments:**
+
+    - `num_batches`: the number of batches.
+    - `seed`: the seed of the generator that draws the initial states.
+    - `dtype`: the dtype of the times and the centers.
+
+    **Returns:**
+
+    The batches, each of `_CENTERS_PER_BATCH` valid centers.
+    """
+    propagators = np.stack(
+        [scipy.linalg.expm(_SYSTEM_MATRIX * t) for t in _SEGMENT_TIMES]
+    )
+    rng = np.random.default_rng(seed)
+    batches = []
+    for _ in range(num_batches):
+        x0s = rng.normal(size=(_CENTERS_PER_BATCH, 2))
+        centers = np.einsum("tij,bj->bti", propagators, x0s)
+        ts = np.tile(_SEGMENT_TIMES, (_CENTERS_PER_BATCH, 1))
+        batch = Batch(
+            ts=jnp.asarray(ts, dtype=dtype),
+            centers=jnp.asarray(centers, dtype=dtype),
+            neighbors=None,
+            valid=jnp.ones(_CENTERS_PER_BATCH, dtype=bool),
+        )
+        # ty reads an equinox constructor as returning `Module`; type-level only.
+        batches.append(cast(Batch, batch))
+    return batches
+
+
+def trajectory_loss() -> Loss:
+    """A loss of one plain `TrajectoryTerm`, named ``"trajectory"``, at weight 1."""
+    # ty reads an equinox constructor as returning `Module`; type-level only.
+    return cast(
+        Loss, Loss({"trajectory": TrajectoryTerm()}, {"trajectory": 1.0}, None, None)
+    )
+
+
+def zero_model() -> NeuralODE:
+    """A linear neural ODE whose matrix is zero."""
+    return linear_ode(jnp.zeros((2, 2)), SOLVER["bounded"])
+
+
+class RecordingCheckpointer(Checkpointer):
+    """A checkpointer that writes nothing and records every step it is offered."""
+
+    def __init__(self) -> None:
+        self.saved: list[int] = []
+
+    def save(
+        self,
+        step: int,
+        state: Any,
+        metrics: Mapping[str, float],
+        *,
+        force: bool = False,
+    ) -> bool:
+        """Record `step`, and report it as written."""
+        self.saved.append(step)
+        return True
 
 
 def test_delayed_logger_is_one_step_late_and_flushes_on_close():
@@ -140,3 +233,151 @@ def test_constant_returns_its_mapping_at_every_step_with_no_state():
     assert (
         schedule.update(state, jnp.asarray(0), {"trajectory": jnp.asarray(2.0)}) is None
     )
+
+
+def test_linear_fit_converges_and_logs_every_step():
+    """200 Adam steps from the zero matrix recover `_SYSTEM_MATRIX` to
+    `TOL["trainer_fit"]`, the logger receives one record per step with the loss, the
+    term and its weight, and a longer iterable stops at `num_steps`."""
+    logger = ListLogger()
+    state = Trainer(optax.adam(0.05), trajectory_loss()).train(
+        zero_model(),
+        linear_system_batches(210, seed=0),
+        num_steps=200,
+        logger=DelayedLogger(logger),
+    )
+    assert int(state.step) == 200
+    assert [step for step, _ in logger.records] == list(range(1, 201))
+    last = logger.records[-1][1]
+    assert set(last) == {"loss", "trajectory", "w/trajectory"}
+    assert last["loss"] == last["trajectory"]
+    assert last["w/trajectory"] == 1.0
+    weight = cast(eqx.nn.Linear, state.model.network).weight
+    np.testing.assert_allclose(weight, _SYSTEM_MATRIX, rtol=0, atol=TOL["trainer_fit"])
+
+
+def test_two_runs_agree_and_a_frozen_leaf_stays():
+    """Two runs from the same model and batches end in equal states; with only the
+    matrix of a linear layer trainable, its bias stays as it was while the matrix
+    moves."""
+    batches = linear_system_batches(3, seed=1)
+    trainer = Trainer(optax.adam(0.05), trajectory_loss())
+    first, second = (
+        trainer.train(zero_model(), batches, num_steps=3) for _ in range(2)
+    )
+    assert eqx.tree_equal(first, second)
+
+    # ty reads an equinox constructor as returning `Module`; type-level only.
+    layer = cast(eqx.nn.Linear, eqx.nn.Linear(2, 2, key=jax.random.key(0)))
+    model = cast(NeuralODE, NeuralODE(network=layer, solver=SOLVER["bounded"], dim=2))
+
+    def matrices_only(leaf: Any) -> bool:
+        """Whether `leaf` is an inexact array of two axes."""
+        return eqx.is_inexact_array(leaf) and leaf.ndim == 2
+
+    frozen = Trainer(optax.adam(0.05), trajectory_loss(), is_trainable=matrices_only)
+    state = frozen.train(model, batches, num_steps=3)
+    network = cast(eqx.nn.Linear, state.model.network)
+    assert eqx.tree_equal(network.bias, layer.bias)
+    assert not eqx.tree_equal(network.weight, layer.weight)
+
+
+def test_loop_stops_when_the_batches_end_and_evaluates_on_schedule():
+    """Seven batches under ``num_steps=100`` end the run at step 7 with a warning, and
+    `evaluate` runs at steps 3 and 6 and at the final step 7."""
+    evaluated: list[int] = []
+
+    def evaluate(model: NeuralODE) -> dict[str, float]:
+        """Count the call, and return a constant metric."""
+        evaluated.append(1)
+        return {"val/trajectory_loss": 0.5}
+
+    logger = ListLogger()
+    with pytest.warns(UserWarning, match="ended after 7 of 100"):
+        state = Trainer(optax.adam(0.05), trajectory_loss()).train(
+            zero_model(),
+            linear_system_batches(7, seed=2),
+            num_steps=100,
+            logger=logger,
+            evaluate=evaluate,
+            eval_every=3,
+        )
+    assert int(state.step) == 7
+    assert len(evaluated) == 3
+    steps = [
+        step for step, metrics in logger.records if "val/trajectory_loss" in metrics
+    ]
+    assert steps == [3, 6, 7]
+
+
+def test_a_float32_batch_raises():
+    """A batch whose centers are float32 raises `TypeError` naming the dtype."""
+    trainer = Trainer(optax.adam(0.05), trajectory_loss())
+    with pytest.raises(TypeError, match="float32"):
+        trainer.train(
+            zero_model(),
+            linear_system_batches(1, seed=3, dtype=np.float32),
+            num_steps=1,
+        )
+
+
+def test_a_nonfinite_validation_metric_stops_the_run_before_saving():
+    """A metric that is ``nan`` from the second evaluation on raises
+    `FloatingPointError` at step 4, and only the state of step 2 was offered to the
+    checkpointer."""
+    evaluated: list[int] = []
+
+    def evaluate(model: NeuralODE) -> dict[str, float]:
+        """A finite metric at the first call, ``nan`` afterward."""
+        evaluated.append(1)
+        return {"val/trajectory_loss": 1.0 if len(evaluated) == 1 else float("nan")}
+
+    checkpointer = RecordingCheckpointer()
+    with pytest.raises(FloatingPointError, match="step 4"):
+        Trainer(optax.adam(0.05), trajectory_loss()).train(
+            zero_model(),
+            linear_system_batches(8, seed=4),
+            num_steps=8,
+            checkpointer=checkpointer,
+            evaluate=evaluate,
+            eval_every=2,
+        )
+    assert checkpointer.saved == [2]
+
+
+def test_the_final_step_is_checkpointed_whatever_the_save_policy(tmp_path):
+    """With ``save_every=2``, a run of 3 steps evaluated at every step ends with step
+    3 on disk, and restoring the latest checkpoint gives the final state. Without
+    `evaluate`, a run of 4 steps under ``save_every=3`` leaves the final step alone."""
+    trainer = Trainer(optax.adam(0.05), trajectory_loss())
+    with OrbaxCheckpointer(tmp_path / "evaluated", save_every=2) as checkpointer:
+        state = trainer.train(
+            zero_model(),
+            linear_system_batches(3, seed=5),
+            num_steps=3,
+            checkpointer=checkpointer,
+            evaluate=lambda model: {"val/trajectory_loss": 1.0},
+            eval_every=1,
+        )
+        assert checkpointer.latest_step == 3
+        restored = checkpointer.restore(trainer.init(zero_model()))
+        assert eqx.tree_equal(restored, state)
+    with OrbaxCheckpointer(
+        tmp_path / "unevaluated", save_every=3, metric=None
+    ) as checkpointer:
+        trainer.train(
+            zero_model(),
+            linear_system_batches(4, seed=5),
+            num_steps=4,
+            checkpointer=checkpointer,
+        )
+        assert checkpointer.steps == [4]
+
+
+def test_a_schedule_with_other_names_than_the_loss_raises():
+    """A `Constant` schedule whose weight is named ``"other"`` against a loss whose
+    term is ``"trajectory"`` raises `ValueError` naming both."""
+    # ty reads an equinox constructor as returning `Module`; type-level only.
+    schedule = cast(Constant, Constant({"other": jnp.asarray(1.0)}))
+    with pytest.raises(ValueError, match=r"\['other'\].*\['trajectory'\]"):
+        Trainer(optax.adam(0.05), trajectory_loss(), schedule)
