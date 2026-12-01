@@ -6,7 +6,7 @@ from typing import cast
 import diffrax as dfx
 import equinox as eqx
 import jax
-from jaxtyping import Array, Float
+from jaxtyping import Array, Float, PyTree
 
 from .vector_field import AbstractVectorField, ode_term
 
@@ -86,21 +86,22 @@ class SolverConfig:
 def solve_ode(
     field: AbstractVectorField,
     ts: Float[Array, " time"],
-    u0: Float[Array, " dim"],
+    u0: PyTree[Float[Array, "..."]],
     config: SolverConfig,
-) -> Float[Array, "time dim"]:
+) -> PyTree[Float[Array, "time ..."]]:
     """Integrate a vector field from `u0` and save the state at the times `ts`.
 
     **Arguments:**
 
     - `field`: the vector field.
     - `ts`: the times, increasing; the solve runs from `ts[0]` to `ts[-1]`.
-    - `u0`: the state at `ts[0]`.
+    - `u0`: the state at `ts[0]`: an array, or the pytree of arrays that `field` takes.
     - `config`: the solver settings.
 
     **Returns:**
 
-    The state at each time of `ts`.
+    The state at each time of `ts`, with the structure of `u0` and a leading time axis
+    on each array.
     """
     sol = dfx.diffeqsolve(
         ode_term(field.vector_field),

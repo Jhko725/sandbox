@@ -32,12 +32,11 @@ def _solve_variational(
     # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
     equations = cast(
         VariationalEquations,
-        VariationalEquations(model, order, num_displacements=neighbors0.shape[0]),
+        VariationalEquations(model, order),
     )
-    states = solve_ode(
-        equations, ts, equations.pack(center0, neighbors0 - center0), model.solver
+    centers, displacements = solve_ode(
+        equations, ts, (center0, neighbors0 - center0), model.solver
     )
-    centers, displacements = equations.unpack(states)
     return centers, centers[:, None] + displacements
 
 

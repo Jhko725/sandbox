@@ -117,27 +117,6 @@ def test_solve_ode_linear(matrix: np.ndarray, u0: np.ndarray):
     center=states(3, 30.0),
     displacements=arrays(np.float64, (4, 3), elements=st.floats(-1.0, 1.0)),
 )
-def test_variational_unpack_inverts_pack(center: np.ndarray, displacements: np.ndarray):
-    """`unpack(pack(c, d))` returns `c` and `d`, also under a leading time axis."""
-    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
-    equations = cast(
-        VariationalEquations,
-        VariationalEquations(Lorenz63(), order=2, num_displacements=4),
-    )
-    state = equations.pack(jnp.asarray(center), jnp.asarray(displacements))
-    assert state.shape == (equations.dim,)
-    for u in (state, jnp.stack((state, state))):
-        center_, displacements_ = equations.unpack(u)
-        np.testing.assert_array_equal(center_, np.broadcast_to(center, center_.shape))
-        np.testing.assert_array_equal(
-            displacements_, np.broadcast_to(displacements, displacements_.shape)
-        )
-
-
-@given(
-    center=states(3, 30.0),
-    displacements=arrays(np.float64, (4, 3), elements=st.floats(-1.0, 1.0)),
-)
 def test_variational_first_order_is_jacobian(
     center: np.ndarray, displacements: np.ndarray
 ):
@@ -147,12 +126,10 @@ def test_variational_first_order_is_jacobian(
     system = cast(Lorenz63, Lorenz63())
     equations = cast(
         VariationalEquations,
-        VariationalEquations(system, order=1, num_displacements=4),
+        VariationalEquations(system, order=1),
     )
     c, d = jnp.asarray(center), jnp.asarray(displacements)
-    center_rate, displacement_rates = equations.unpack(
-        equations.vector_field(equations.pack(c, d))
-    )
+    center_rate, displacement_rates = equations.vector_field((c, d))
     np.testing.assert_allclose(
         center_rate,
         system.vector_field(c),
@@ -167,10 +144,41 @@ def test_variational_first_order_is_jacobian(
     )
 
 
+def test_variational_solve_of_linear_field():
+    """For `x' = A x` at order 1, a solve returns the centers `expm(A t) c` and the
+    displacements `expm(A t) d`, each with a leading time axis."""
+    matrix = np.array([[-0.5, 1.0, 0.0], [-1.0, -0.5, 0.2], [0.0, 0.1, 0.3]])
+    center = np.array([1.0, -2.0, 0.5])
+    displacements = np.random.default_rng(0).uniform(-1.0, 1.0, (4, 3))
+    ts = np.linspace(0.0, 2.0, 5)
+    # The casts are type-level only: ty reads equinox's metaclass as returning `Module`.
+    field = cast(LinearField, LinearField(jnp.asarray(matrix), dim=3))
+    equations = cast(VariationalEquations, VariationalEquations(field, order=1))
+    centers, displaced = solve_ode(
+        equations,
+        jnp.asarray(ts),
+        (jnp.asarray(center), jnp.asarray(displacements)),
+        SOLVER["tight"],
+    )
+    flows = np.stack([scipy.linalg.expm(matrix * t) for t in ts])
+    np.testing.assert_allclose(
+        centers,
+        flows @ center,
+        rtol=TOL["linear_solve"],
+        atol=TOL["linear_solve"],
+    )
+    np.testing.assert_allclose(
+        displaced,
+        np.einsum("tij,kj->tki", flows, displacements),
+        rtol=TOL["linear_solve"],
+        atol=TOL["linear_solve"],
+    )
+
+
 def test_variational_rejects_unknown_order():
     """An order other than 1 or 2 raises."""
     with pytest.raises(ValueError, match="order must be 1 or 2"):
-        VariationalEquations(Lorenz63(), order=3, num_displacements=1)
+        VariationalEquations(Lorenz63(), order=3)
 
 
 # One program for each batch size, whatever the states and the matrix, since both

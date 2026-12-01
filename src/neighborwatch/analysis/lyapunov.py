@@ -26,9 +26,8 @@ def lyapunov_naive(
     """
     # The tangent vectors are the displacements of the variational equations at first
     # order, one per component of the state.
-    equations = VariationalEquations(ode, order=1, num_displacements=ode.dim)
-    states = solve_ode(equations, t, equations.pack(u0, jnp.identity(ode.dim)), config)
-    u, displacements = equations.unpack(states)
+    equations = VariationalEquations(ode, order=1)
+    u, displacements = solve_ode(equations, t, (u0, jnp.identity(ode.dim)), config)
 
     # The displacements are rows; their singular values are those of the columns.
     eigvals = jnp.linalg.svdvals(jnp.swapaxes(displacements, -1, -2))
@@ -50,20 +49,17 @@ def lyapunov_gr(
     the tangent vectors from collapsing onto the largest eigenvector direction."""
     # The tangent vectors are the displacements of the variational equations at first
     # order, one per component of the state.
-    equations = VariationalEquations(ode, order=1, num_displacements=ode.dim)
+    equations = VariationalEquations(ode, order=1)
     log_norm_sum = jnp.zeros(ode.dim)
 
     carry = t[0], u0, jnp.identity(ode.dim), log_norm_sum
 
     def _inner(carry, t1):
         t0, u0_, tangent0, log_norm_sum0 = carry
-        state1 = solve_ode(
-            equations,
-            jnp.stack((t0, t1)),
-            equations.pack(u0_, tangent0.T),
-            config,
-        )[-1]
-        u1, displacements1 = equations.unpack(state1)
+        us, displacements = solve_ode(
+            equations, jnp.stack((t0, t1)), (u0_, tangent0.T), config
+        )
+        u1, displacements1 = us[-1], displacements[-1]
         # gram_schmidt reads the tangent vectors as columns; the displacements are rows.
         tangent1_gr, tangent1_norm = gram_schmidt(displacements1.T)
         log_norm_sum1 = log_norm_sum0 + jnp.log(tangent1_norm)

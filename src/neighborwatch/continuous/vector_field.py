@@ -12,6 +12,10 @@ from jaxtyping import Array, Float, PyTree
 class AbstractVectorField(eqx.Module):
     """An autonomous vector field `du/dt = f(u)` on a state of `dim` components.
 
+    The state of a true system or a model is one array of shape `[dim]`. A field may
+    instead take a pytree of arrays as its state, as `VariationalEquations` does, and
+    then documents what its `dim` counts.
+
     True systems and models both subclass it. The Jacobian of the field is obtained by
     differentiating `vector_field` (`neighborwatch.analysis.jacobian.jacobian`); no
     subclass carries a hand-written one. `solve_ode` integrates a field.
@@ -20,7 +24,9 @@ class AbstractVectorField(eqx.Module):
     dim: eqx.AbstractVar[int]
 
     @abc.abstractmethod
-    def vector_field(self, u: Float[Array, " dim"]) -> Float[Array, " dim"]:
+    def vector_field(
+        self, u: PyTree[Float[Array, "..."]]
+    ) -> PyTree[Float[Array, "..."]]:
         """The time derivative `f(u)` at the state `u`.
 
         **Arguments:**
