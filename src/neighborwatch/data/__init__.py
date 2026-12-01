@@ -2,7 +2,7 @@ from .dataset import (
     TimeSeriesDataset as TimeSeriesDataset,
 )
 from .loaders import (
-    SegmentLoader as SegmentLoader,
+    SegmentData as SegmentData,
 )
 from .view import (
     DatasetView as DatasetView,

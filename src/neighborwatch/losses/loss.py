@@ -6,7 +6,7 @@ import equinox as eqx
 import jax.numpy as jnp
 from jaxtyping import Array, Float
 
-from neighborwatch.data.loaders import Batch, SegmentLoader
+from neighborwatch.data.loaders import Batch, SegmentData
 from neighborwatch.models import AbstractDynamicsModel
 
 from .evolution import required_model_class
@@ -88,26 +88,26 @@ class Loss(eqx.Module):
         """Whether a term reads the model's Jacobians."""
         return any(term.needs_jacobians for term in self.terms.values())
 
-    def check(self, model: AbstractDynamicsModel, loader: SegmentLoader) -> None:
-        """Check before training that the model and the loader give every term what it
+    def check(self, model: AbstractDynamicsModel, data: SegmentData) -> None:
+        """Check before training that the model and the data give every term what it
         needs.
 
         **Arguments:**
 
         - `model`: the model to train.
-        - `loader`: the loader of the training batches.
+        - `data`: the data of the batches.
 
         **Raises:**
 
         `ValueError` naming every term whose needs are not met: neighbors that the
-        loader does not yield, or a neighbor rollout longer than it yields; a model
+        data do not hold, or a neighbor rollout longer than they hold; a model
         that is not the term's `model_requirement`; or, for a term that needs
         neighbors, a model that is not the class that the evolution method needs.
         """
         problems = [
             problem
             for name, term in self.terms.items()
-            for problem in self._unmet_needs(name, term, model, loader)
+            for problem in self._unmet_needs(name, term, model, data)
         ]
         if problems:
             raise ValueError("; ".join(problems) + ".")
@@ -117,10 +117,10 @@ class Loss(eqx.Module):
         name: str,
         term: AbstractTerm,
         model: AbstractDynamicsModel,
-        loader: SegmentLoader,
+        data: SegmentData,
     ) -> list[str]:
-        """The needs of the term `name` that `model` and `loader` do not meet, each as
-        a sentence that names the term."""
+        """The needs of the term `name` that `model` and `data` do not meet, each as a
+        sentence that names the term."""
         problems = []
         if not isinstance(model, term.model_requirement):
             problems.append(
@@ -129,17 +129,17 @@ class Loss(eqx.Module):
             )
         if not term.needs_neighbors:
             return problems
-        if loader.neighbor_table is None or loader.neighbor_rollout_steps is None:
+        if data.table_indices is None or data.neighbor_rollout_steps is None:
             problems.append(
-                f"term {name!r} needs neighbors, and the loader has no neighbor table"
+                f"term {name!r} needs neighbors, and the data have no neighbor table"
             )
         elif (
             self.neighbor_rollout_steps is not None
-            and loader.neighbor_rollout_steps < self.neighbor_rollout_steps
+            and data.neighbor_rollout_steps < self.neighbor_rollout_steps
         ):
             problems.append(
                 f"term {name!r} needs neighbors over {self.neighbor_rollout_steps} "
-                f"steps, and the loader yields {loader.neighbor_rollout_steps}"
+                f"steps, and the data hold {data.neighbor_rollout_steps}"
             )
         if self.evolution is not None:
             requirement = required_model_class(self.evolution)

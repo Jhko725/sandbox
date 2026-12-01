@@ -15,7 +15,7 @@ from hypothesis import given
 from hypothesis.extra.numpy import arrays
 from jaxtyping import Array, Float
 from neighborwatch.continuous import Lorenz63, SolverConfig
-from neighborwatch.data.loaders import Batch, FullBatching, SegmentLoader
+from neighborwatch.data.loaders import Batch, SegmentData
 from neighborwatch.losses import (
     AbstractNeighborhoodDiscrepancy,
     AbstractTerm,
@@ -286,7 +286,7 @@ def test_neighborhood_term_of_one_step_is_the_discrepancy_at_the_second_time(
 
 
 def test_rollout_counts_below_one_or_beyond_the_rollout_raise():
-    """`Loss` raises for a neighbor rollout of 0 steps, and `SegmentLoader` for a
+    """`Loss` raises for a neighbor rollout of 0 steps, and `SegmentData.build` for a
     rollout of 0 steps and for a neighbor rollout longer than the rollout."""
     neighborhood = NeighborhoodTerm(PairedDisplacementDiscrepancy())
     with pytest.raises(ValueError, match="neighbor_rollout_steps must be at least 1"):
@@ -294,22 +294,25 @@ def test_rollout_counts_below_one_or_beyond_the_rollout_raise():
     t = np.linspace(0.0, 0.9, 10)
     u = np.zeros((2, 10, _DIM))
     with pytest.raises(ValueError, match="rollout_steps must be at least 1"):
-        SegmentLoader(t, u, 0, FullBatching())
+        SegmentData.build(t, u, 0)
     num_centers = u.shape[0] * u.shape[1]
-    table = NeighborTable(
-        indices=jnp.zeros((num_centers, 2), dtype=jnp.int32),
-        counts=jnp.zeros(num_centers, dtype=jnp.int32),
-        inner_radius=jnp.asarray(0.0),
-        outer_radius=jnp.asarray(1.0),
+    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
+    table = cast(
+        NeighborTable,
+        NeighborTable(
+            indices=jnp.zeros((num_centers, 2), dtype=jnp.int32),
+            counts=jnp.zeros(num_centers, dtype=jnp.int32),
+            inner_radius=jnp.asarray(0.0),
+            outer_radius=jnp.asarray(1.0),
+        ),
     )
     with pytest.raises(
         ValueError, match=r"neighbor_rollout_steps must lie in \[1, 3\]"
     ):
-        SegmentLoader(
+        SegmentData.build(
             t,
             u,
             3,
-            FullBatching(),
             neighbor_table=table,
             num_neighbors=1,
             neighbor_rollout_steps=4,
@@ -428,18 +431,18 @@ class _Hold(AbstractDynamicsModel, strict=True):
         return jnp.tile(context[-1], (ts_target.shape[0], 1))
 
 
-def _segment_loader() -> SegmentLoader:
-    """A loader without a neighbor table, over two trajectories of zeros."""
+def _segment_data() -> SegmentData:
+    """Data without a neighbor table, over two trajectories of zeros."""
     t = np.linspace(0.0, 0.9, 10)
     u = np.zeros((2, 10, _DIM))
-    return cast(SegmentLoader, SegmentLoader(t, u, _ROLLOUT_STEPS, FullBatching()))
+    return SegmentData.build(t, u, _ROLLOUT_STEPS)
 
 
 def test_check_names_the_term_whose_needs_are_unmet():
-    """`Loss.check` raises for a neighborhood term with a loader without a neighbor
+    """`Loss.check` raises for a neighborhood term with data without a neighbor
     table, and for neighborhood evolution by the variational equations with a model
     that is not an `AbstractVectorFieldModel`."""
-    loader = _segment_loader()
+    data = _segment_data()
     loss = make_loss(
         {
             "trajectory": TrajectoryTerm(),
@@ -450,15 +453,15 @@ def test_check_names_the_term_whose_needs_are_unmet():
         _ROLLOUT_STEPS,
     )
     with pytest.raises(ValueError, match="term 'neighborhood' needs neighbors"):
-        loss.check(linear_ode(jnp.eye(_DIM), SOLVER["tight"]), loader)
+        loss.check(linear_ode(jnp.eye(_DIM), SOLVER["tight"]), data)
     with pytest.raises(
         ValueError, match="'second_order', which needs a model of class Abstract"
     ):
-        loss.check(cast(_Hold, _Hold(dim=_DIM)), loader)
+        loss.check(cast(_Hold, _Hold(dim=_DIM)), data)
     trajectory_only = make_loss(
         {"trajectory": TrajectoryTerm()}, {"trajectory": 1.0}, None, None
     )
-    trajectory_only.check(cast(_Hold, _Hold(dim=_DIM)), loader)
+    trajectory_only.check(cast(_Hold, _Hold(dim=_DIM)), data)
 
 
 def test_construction_raises_on_inconsistent_arguments():
@@ -523,7 +526,7 @@ def test_jacobian_matching_vanishes_for_the_true_system(random_batch: Batch):
         None,
     )
     model = lorenz_ode(SOLVER["tight"])
-    loss.check(model, _segment_loader())
+    loss.check(model, _segment_data())
     values, _ = eqx.filter_jit(loss.compute_terms)(model, random_batch)
     assert float(values["jacobian_matching"]) == 0.0
 

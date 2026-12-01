@@ -1,21 +1,18 @@
 """The loader's neighbor draws: fixed by a key, distinct stored neighbors with a full
 neighbor rollout, and uniform over the eligible neighbors of a center."""
 
-from typing import cast
-
 import equinox as eqx
 import jax
+import jax.numpy as jnp
 import numpy as np
 import pytest
 from helpers import lorenz63_dataset, TOL, training_view
-from jaxtyping import Array, Bool, Float, Int, PRNGKeyArray
+from jaxtyping import Bool, Float, Int, PRNGKeyArray
 from neighborwatch.data.loaders import (
-    AbstractBatching,
     Batch,
-    BatchState,
-    FullBatching,
-    RandomSampleBatching,
-    SegmentLoader,
+    gather_batch,
+    SegmentData,
+    validation_batches,
 )
 from neighborwatch.data.view import DatasetView
 from neighborwatch.neighborhood.selection import build_neighbor_table, SelectionSettings
@@ -53,30 +50,22 @@ def table(view: DatasetView) -> NeighborTable:
     return build_neighbor_table(view.noisy, _SETTINGS, key=jax.random.key(0))
 
 
-def neighbor_loader(
-    view: DatasetView, table: NeighborTable, batching: AbstractBatching
-) -> SegmentLoader:
-    """A loader of the training set that draws `_NUM_NEIGHBORS` neighbors."""
-    # The casts of this file are type-level only: ty reads equinox's metaclass as
-    # returning `Module`.
-    return cast(
-        SegmentLoader,
-        SegmentLoader(
-            view.t,
-            view.noisy,
-            _ROLLOUT_STEPS,
-            batching,
-            neighbor_table=table,
-            num_neighbors=_NUM_NEIGHBORS,
-            neighbor_rollout_steps=_NEIGHBOR_ROLLOUT_STEPS,
-        ),
+def neighbor_data(view: DatasetView, table: NeighborTable) -> SegmentData:
+    """The training set as `SegmentData` that draws `_NUM_NEIGHBORS` neighbors."""
+    return SegmentData.build(
+        view.t,
+        view.noisy,
+        _ROLLOUT_STEPS,
+        neighbor_table=table,
+        num_neighbors=_NUM_NEIGHBORS,
+        neighbor_rollout_steps=_NEIGHBOR_ROLLOUT_STEPS,
     )
 
 
-def first_batch(loader: SegmentLoader, key: PRNGKeyArray) -> Batch:
-    """The first batch of `loader` from the key `key`."""
-    batch, _ = loader.load_batch(loader.init(key))
-    return batch
+def first_batch(data: SegmentData, key: PRNGKeyArray, batch_size: int) -> Batch:
+    """The first validation batch of `data` of at most `batch_size` centers, with the
+    neighbors drawn from the key `key`."""
+    return validation_batches(data, key, batch_size)[0]
 
 
 def point_indices(
@@ -105,19 +94,12 @@ def eligible_counts(
 
 
 def test_a_key_fixes_the_draws(view: DatasetView, table: NeighborTable):
-    """Two loaders with the same key give the same batches; another key gives other
-    neighbors for the same centers."""
-    loaders = [
-        neighbor_loader(
-            view,
-            table,
-            cast(AbstractBatching, RandomSampleBatching(32, random_seed=0)),
-        )
-        for _ in range(2)
-    ]
-    first = first_batch(loaders[0], jax.random.key(1))
-    again = first_batch(loaders[1], jax.random.key(1))
-    other = first_batch(loaders[0], jax.random.key(2))
+    """Two data records with the same key give the same batches; another key gives
+    other neighbors for the same centers."""
+    records = [neighbor_data(view, table) for _ in range(2)]
+    first = first_batch(records[0], jax.random.key(1), 32)
+    again = first_batch(records[1], jax.random.key(1), 32)
+    other = first_batch(records[0], jax.random.key(2), 32)
     for name in ("ts", "centers", "neighbors", "valid"):
         np.testing.assert_array_equal(getattr(first, name), getattr(again, name))
     np.testing.assert_array_equal(first.centers, other.centers)
@@ -127,11 +109,9 @@ def test_a_key_fixes_the_draws(view: DatasetView, table: NeighborTable):
 
 @pytest.fixture(scope="module")
 def full_batch(view: DatasetView, table: NeighborTable) -> Batch:
-    """One batch of every segment of the training set."""
-    return first_batch(
-        neighbor_loader(view, table, cast(AbstractBatching, FullBatching())),
-        jax.random.key(0),
-    )
+    """One batch of every validation segment of the training set."""
+    data = neighbor_data(view, table)
+    return first_batch(data, jax.random.key(0), data.u.shape[0] * data.u.shape[1])
 
 
 def test_drawn_neighbors_are_distinct_stored_neighbors_with_a_full_rollout(
@@ -164,28 +144,6 @@ def test_drawn_neighbors_are_distinct_stored_neighbors_with_a_full_rollout(
     )
 
 
-class RepeatedSegment(AbstractBatching):
-    """Every batch is `size` copies of one segment index."""
-
-    segment: int
-    size: int
-
-    @property
-    def batch_size(self) -> int:
-        """The number of copies."""
-        return self.size
-
-    def init(self, num_total_data: int) -> BatchState:
-        """No state."""
-        return None
-
-    def generate_batch(
-        self, batch_state: BatchState
-    ) -> tuple[Int[Array, " batch"], BatchState]:
-        """`size` copies of the segment index."""
-        return jax.numpy.full(self.size, self.segment), None
-
-
 def test_draws_are_uniform_over_eligible_neighbors(
     view: DatasetView, table: NeighborTable
 ):
@@ -202,16 +160,16 @@ def test_draws_are_uniform_over_eligible_neighbors(
     center = int(np.argmax(eligible[:segments_per_trajectory] >= 2 * _NUM_NEIGHBORS))
     num_eligible = int(eligible[center])
     assert num_eligible >= 2 * _NUM_NEIGHBORS
-    loader = neighbor_loader(
-        view,
-        table,
-        cast(AbstractBatching, RepeatedSegment(segment=center, size=_DRAWS_PER_BATCH)),
-    )
-    load_batch = eqx.filter_jit(loader.load_batch)
-    state = loader.init(jax.random.key(0))
+    data = neighbor_data(view, table)
+    # Every batch is `_DRAWS_PER_BATCH` copies of the center, the first trajectory's.
+    trajectory_index = jnp.zeros(_DRAWS_PER_BATCH, dtype=int)
+    time_index = jnp.full(_DRAWS_PER_BATCH, center)
+    gather = eqx.filter_jit(gather_batch)
     drawn = []
-    for _ in range(_NUM_BATCHES):
-        batch, state = load_batch(state)
+    for i in range(_NUM_BATCHES):
+        batch = gather(
+            data, trajectory_index, time_index, jax.random.fold_in(jax.random.key(0), i)
+        )
         assert batch.neighbors is not None
         drawn.append(point_indices(np.asarray(batch.neighbors[:, 0]), view.noisy))
     values, counts = np.unique(np.concatenate(drawn), return_counts=True)
