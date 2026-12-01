@@ -31,8 +31,8 @@ neighbor table ([`decisions/0004-neighbor-table.md`](decisions/0004-neighbor-tab
 and the loss ([`decisions/0005-loss-of-terms.md`](decisions/0005-loss-of-terms.md)).
 
 The directories that hold modules are `continuous/`, `analysis/`, `metrics/`,
-`transforms/`, `data/`, `models/`, `neighborhood/`, `losses/`, `training/`, `utils/`,
-`plotting/`, `plotting/plots/` and `plotting/styles/`.
+`transforms/`, `data/`, `models/`, `neighborhood/`, `losses/`, `training/`,
+`experiment/`, `utils/`, `plotting/`, `plotting/plots/` and `plotting/styles/`.
 
 ```text
 src/neighborwatch/
@@ -62,6 +62,8 @@ src/neighborwatch/
 │                     regularization, Jacobian matching) · discrepancies (MMD, paired
 │                     displacement) · evolution (evolve_neighborhood)
 ├── training/         BaseTrainer · VanillaTrainer
+├── experiment/       run (Run) · instantiate (instantiate) · logging (build_logger) ·
+│                     seeds (RunKeys, run_keys)
 ├── utils/            array · tree · hashing (hash_arrays)
 ├── io.py             load a model from a training checkpoint (load_model,
 │                     load_experiment)
