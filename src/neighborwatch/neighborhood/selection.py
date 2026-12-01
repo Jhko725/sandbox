@@ -19,7 +19,6 @@ training table's radii, for every run, and does not cache it.
 """
 
 import hashlib
-from collections.abc import Callable
 from dataclasses import dataclass, fields
 from functools import partial
 from pathlib import Path
@@ -32,11 +31,11 @@ from jaxtyping import Array, Float, Int, PRNGKeyArray
 
 from ..data.view import DatasetView
 from ..utils.hashing import hash_arrays
-from .noise import estimate_noise_level, NoiseLevel
+from .noise import estimate_noise_level
 from .table import NeighborTable
 
 
-SELECTOR_VERSION = 2
+SELECTOR_VERSION = 3
 """The version of the selection algorithm, which a cache key of a neighbor table reads.
 It changes whenever a table built from the same data and settings would change."""
 
@@ -54,8 +53,7 @@ class SelectionSettings:
 
     - `strategy`: `"annulus"` stores a uniform random subset of the points in the
         annulus; `"nearest"` stores the nearest points in the annulus.
-    - `inner_multiplier`: the inner radius in units of the second-order noise
-        estimate.
+    - `inner_multiplier`: the inner radius in units of the noise estimate at order 2.
     - `outer_fraction`: the fraction of the points of the training set that the
         annulus holds on average over the centers, which fixes the outer radius.
     - `max_neighbors`: the number of slots of a row of the neighbor table.
@@ -405,7 +403,6 @@ def search_neighbors(
     *,
     inner_radius: float,
     outer_radius: float,
-    noise: NoiseLevel,
     key: PRNGKeyArray,
     chunk_size: int = 256,
 ) -> NeighborTable:
@@ -425,7 +422,6 @@ def search_neighbors(
         the radii are not computed from it.
     - `inner_radius`: the inner radius of the annulus.
     - `outer_radius`: the outer radius of the annulus.
-    - `noise`: the noise estimates that the radii came from, recorded in the table.
     - `key`: the key of the random subset of `"annulus"`; `"nearest"` does not read it.
     - `chunk_size`: the number of centers whose distances to every point are held at
         once; the table does not depend on it.
@@ -461,8 +457,6 @@ def search_neighbors(
             counts=counts.astype(jnp.int32),
             inner_radius=jnp.asarray(inner_radius, dtype=jnp.float64),
             outer_radius=jnp.asarray(outer_radius, dtype=jnp.float64),
-            noise_second_order=jnp.asarray(noise.second_order, dtype=jnp.float64),
-            noise_third_order=jnp.asarray(noise.third_order, dtype=jnp.float64),
         ),
     )
 
@@ -476,8 +470,8 @@ def build_neighbor_table(
 ) -> NeighborTable:
     """Build the neighbor table of a training set.
 
-    The inner radius is `settings.inner_multiplier` times the second-order noise
-    estimate of `estimate_noise_level`. The outer radius is the radius of
+    The inner radius is `settings.inner_multiplier` times the noise estimate of
+    `estimate_noise_level` at order 2. The outer radius is the radius of
     `find_outer_radius` at `settings.outer_fraction` and `settings.radius_bins`.
     `search_neighbors` then fills the table.
 
@@ -491,10 +485,9 @@ def build_neighbor_table(
 
     **Returns:**
 
-    The neighbor table, with the radii and the noise estimates.
+    The neighbor table, with the radii.
     """
-    noise = estimate_noise_level(u)
-    inner_radius = settings.inner_multiplier * noise.second_order
+    inner_radius = settings.inner_multiplier * estimate_noise_level(u, order=2)
     outer_radius = find_outer_radius(
         u,
         inner_radius,
@@ -507,14 +500,9 @@ def build_neighbor_table(
         settings,
         inner_radius=inner_radius,
         outer_radius=outer_radius,
-        noise=noise,
         key=key,
         chunk_size=chunk_size,
     )
-
-
-Builder = Callable[..., NeighborTable]
-"""A function with the signature of `build_neighbor_table`."""
 
 
 def load_or_build_table(
@@ -524,14 +512,14 @@ def load_or_build_table(
     cache_dir: str | Path,
     *,
     key: PRNGKeyArray,
-    build: Builder = build_neighbor_table,
 ) -> NeighborTable:
     """The neighbor table of a training set, read from the cache or built and stored.
 
     The entry is `cache_dir/<settings.cache_key(view, key=key)>/table.npz`. When it
     exists, it is read by `NeighborTable.load`, and its stored hash of the array it was
     built from must equal the hash of `u`. When it does not exist, the table is built
-    by `build` and written there by `NeighborTable.save` with the hash of `u`.
+    by `build_neighbor_table` and written there by `NeighborTable.save` with the hash
+    of `u`.
 
     **Arguments:**
 
@@ -541,8 +529,6 @@ def load_or_build_table(
     - `cache_dir`: the directory of the cache entries.
     - `key`: the key of the build. Under `"annulus"` it is part of the cache key;
         under `"nearest"` a table read from the cache does not use it.
-    - `build`: the function that builds a table, `build_neighbor_table`; a test passes
-        a wrapper to count the builds.
 
     **Returns:**
 
@@ -557,7 +543,7 @@ def load_or_build_table(
     u_hash = hash_arrays(u)
     if path.exists():
         return NeighborTable.load(path, u_hash=u_hash)
-    table = build(u, settings, key=key)
+    table = build_neighbor_table(u, settings, key=key)
     table.save(path, u_hash=u_hash)
     return table
 
@@ -572,8 +558,7 @@ def validation_table(
     """The neighbor table of another split, with the radii of the training table.
 
     The neighbors of a center of `u_validation` are points of `u_validation`, selected
-    by `search_neighbors` at the inner and outer radius of `training_table`, which also
-    records its noise estimates.
+    by `search_neighbors` at the inner and outer radius of `training_table`.
 
     **Arguments:**
 
@@ -586,15 +571,10 @@ def validation_table(
 
     The neighbor table of `u_validation`.
     """
-    noise = NoiseLevel(
-        second_order=float(training_table.noise_second_order),
-        third_order=float(training_table.noise_third_order),
-    )
     return search_neighbors(
         u_validation,
         settings,
         inner_radius=float(training_table.inner_radius),
         outer_radius=float(training_table.outer_radius),
-        noise=noise,
         key=key,
     )

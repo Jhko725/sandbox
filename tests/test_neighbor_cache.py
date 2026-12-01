@@ -1,7 +1,6 @@
 """The neighbor table cache and its key, saving and loading a table, the validation
 table and the loader's neighbor draws."""
 
-from collections.abc import Callable
 from copy import replace
 from pathlib import Path
 from typing import Any, cast
@@ -134,8 +133,6 @@ def assert_tables_equal(first: NeighborTable, second: NeighborTable):
         "counts",
         "inner_radius",
         "outer_radius",
-        "noise_second_order",
-        "noise_third_order",
     ):
         a, b = np.asarray(getattr(first, name)), np.asarray(getattr(second, name))
         assert a.dtype == b.dtype, name
@@ -225,40 +222,29 @@ def test_loading_with_another_hash_raises(table: NeighborTable, tmp_path: Path):
         NeighborTable.load(path, u_hash="0124")
 
 
-def counting(calls: list[int]) -> Callable[..., NeighborTable]:
-    """`build_neighbor_table`, appending to `calls` at every call."""
+def test_second_call_reads_the_cache(
+    view: DatasetView, tmp_path: Path, monkeypatch: Any
+):
+    """The second call with the same inputs, the PRNG key included, returns an equal
+    table without a build."""
+    calls: list[int] = []
 
-    def build(
+    def counting_build(
         u: Float[np.ndarray, "trajectories time dim"],
         settings: SelectionSettings,
         *,
         key: PRNGKeyArray,
     ) -> NeighborTable:
+        """`build_neighbor_table`, appending to `calls` at every call."""
         calls.append(1)
         return build_neighbor_table(u, settings, key=key)
 
-    return build
-
-
-def test_second_call_reads_the_cache(view: DatasetView, tmp_path: Path):
-    """The second call with the same inputs, the PRNG key included, returns an equal
-    table without a build."""
-    calls: list[int] = []
+    monkeypatch.setattr(selection, "build_neighbor_table", counting_build)
     built = load_or_build_table(
-        view.noisy,
-        view,
-        _SETTINGS,
-        tmp_path,
-        key=jax.random.key(0),
-        build=counting(calls),
+        view.noisy, view, _SETTINGS, tmp_path, key=jax.random.key(0)
     )
     read = load_or_build_table(
-        view.noisy,
-        view,
-        _SETTINGS,
-        tmp_path,
-        key=jax.random.key(0),
-        build=counting(calls),
+        view.noisy, view, _SETTINGS, tmp_path, key=jax.random.key(0)
     )
     assert len(calls) == 1
     entry = _SETTINGS.cache_key(view, key=jax.random.key(0))
@@ -279,15 +265,13 @@ def test_a_cache_of_other_data_raises(view: DatasetView, tmp_path: Path):
 def test_validation_table_carries_the_training_radii(
     view: DatasetView, table: NeighborTable
 ):
-    """The table of another split has the radii and the noise estimates of the
-    training table, and one row per point of the split."""
+    """The table of another split has the radii of the training table, and one row
+    per point of the split."""
     validation = replace(view, dataset=lorenz63_dataset(4, 2.49, seed=1)).noisy
     result = validation_table(validation, table, _SETTINGS, key=jax.random.key(0))
     for name in (
         "inner_radius",
         "outer_radius",
-        "noise_second_order",
-        "noise_third_order",
     ):
         assert float(getattr(result, name)) == float(getattr(table, name)), name
     assert result.indices.shape == (validation.shape[0] * validation.shape[1], 64)

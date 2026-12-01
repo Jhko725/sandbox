@@ -6,7 +6,7 @@ import pytest
 from helpers import lorenz63_dataset, TOL
 from hypothesis import given, strategies as st
 from jaxtyping import Float, Int
-from neighborwatch.neighborhood.noise import estimate_noise_level, NoiseLevel
+from neighborwatch.neighborhood.noise import estimate_noise_level
 from neighborwatch.neighborhood.selection import (
     build_neighbor_table,
     find_outer_radius,
@@ -54,26 +54,25 @@ def test_noise_is_zero_on_a_line(intercepts: list[int], slopes: list[int]):
     """Integer lines are exact in float64, so every difference is exactly zero."""
     steps = np.arange(50.0)[None, :, None]
     u = np.reshape(intercepts, (2, 1, 3)) + np.reshape(slopes, (2, 1, 3)) * steps
-    estimates = estimate_noise_level(u)
-    assert estimates.second_order == 0.0
-    assert estimates.third_order == 0.0
+    assert estimate_noise_level(u, order=2) == 0.0
+    assert estimate_noise_level(u, order=3) == 0.0
 
 
 @given(seed=_SEEDS, noise_level=st.floats(1e-3, 1.0))
 def test_noise_recovers_a_gaussian_level(seed: int, noise_level: float):
-    """Both estimates recover the noise on lines within TOL["sampling_sigmas"] standard
-    errors, the standard error bounded by sqrt(_DEPENDENCE_INFLATION * _MAD_VARIANCE /
-    n) relative, n the number of differences over every trajectory and coordinate."""
+    """The estimates at order 2 and 3 recover the noise on lines within
+    TOL["sampling_sigmas"] standard errors, the standard error bounded by
+    sqrt(_DEPENDENCE_INFLATION * _MAD_VARIANCE / n) relative, n the number of
+    differences over every trajectory and coordinate."""
     rng = np.random.default_rng(seed)
     steps = np.arange(1000.0)[None, :, None]
     u = 3.0 - 2.0 * steps + noise_level * rng.standard_normal((4, 1000, 3))
-    estimates = estimate_noise_level(u)
     num_differences = 4 * 997 * 3
     bound = TOL["sampling_sigmas"] * np.sqrt(
         _DEPENDENCE_INFLATION * _MAD_VARIANCE / num_differences
     )
-    assert abs(estimates.second_order / noise_level - 1) < bound
-    assert abs(estimates.third_order / noise_level - 1) < bound
+    for order in (2, 3):
+        assert abs(estimate_noise_level(u, order=order) / noise_level - 1) < bound
 
 
 def noisy_sine(
@@ -88,18 +87,32 @@ def noisy_sine(
     return sine + _SINE_NOISE * rng.standard_normal((4, 1000, 3))
 
 
+def relative_spread(u: Float[np.ndarray, "trajectories time dim"]) -> float:
+    """The difference of the estimates at order 2 and 3, relative to the one at
+    order 3."""
+    second = estimate_noise_level(u, order=2)
+    third = estimate_noise_level(u, order=3)
+    return abs(second - third) / third
+
+
 @given(seed=_SEEDS)
 def test_noise_orders_disagree_on_a_coarse_sine(seed: int):
     """At 8 points per period the sine dominates both differences, unequally."""
-    estimates = estimate_noise_level(noisy_sine(seed, 8))
-    assert estimates.relative_spread() > _COARSE_DIFFERENCE
+    assert relative_spread(noisy_sine(seed, 8)) > _COARSE_DIFFERENCE
 
 
 @given(seed=_SEEDS)
 def test_noise_orders_agree_on_a_fine_sine(seed: int):
     """At 100 points per period the noise dominates both differences."""
-    estimates = estimate_noise_level(noisy_sine(seed, 100))
-    assert estimates.relative_spread() < _FINE_AGREEMENT
+    assert relative_spread(noisy_sine(seed, 100)) < _FINE_AGREEMENT
+
+
+@pytest.mark.parametrize(("order", "time_points"), [(0, 10), (2, 2), (3, 3)])
+def test_noise_estimate_raises_without_one_difference(order: int, time_points: int):
+    """An order below 1 raises, and so do trajectories with no more time points than
+    the order, which have no difference of that order."""
+    with pytest.raises(ValueError, match="order"):
+        estimate_noise_level(np.zeros((2, time_points, 3)), order=order)
 
 
 @pytest.mark.parametrize(
@@ -193,8 +206,7 @@ def search_at_radii_of(
     seed: int,
     chunk_size: int = 256,
 ) -> NeighborTable:
-    """The table of `u` at the radii and noise estimates of `reference`, with NumPy
-    leaves."""
+    """The table of `u` at the radii of `reference`, with NumPy leaves."""
     table = search_neighbors(
         u,
         SelectionSettings(
@@ -202,9 +214,6 @@ def search_at_radii_of(
         ),
         inner_radius=float(reference.inner_radius),
         outer_radius=float(reference.outer_radius),
-        noise=NoiseLevel(
-            float(reference.noise_second_order), float(reference.noise_third_order)
-        ),
         key=jax.random.key(seed),
         chunk_size=chunk_size,
     )
@@ -217,11 +226,8 @@ def test_radii_follow_their_definitions(
     """The inner radius is 8 noise estimates; at the outer radius the annulus holds 5%
     of the points on average, counted by the KD-tree to within the resolution of
     `find_outer_radius`, two of its finest bins on either side."""
-    noise = estimate_noise_level(lorenz)
-    assert float(nearest_large.noise_second_order) == noise.second_order
-    assert float(nearest_large.noise_third_order) == noise.third_order
     inner_radius = float(nearest_large.inner_radius)
-    assert inner_radius == 8 * noise.second_order
+    assert inner_radius == 8 * estimate_noise_level(lorenz, order=2)
     points = lorenz.reshape(-1, 3)
     tree = KDTree(points)
     largest = 2 * np.max(np.linalg.norm(points - points.mean(0), axis=1))

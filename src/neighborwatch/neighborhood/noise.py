@@ -6,7 +6,7 @@ Dividing by that norm gives a series whose standard deviation is the noise's whe
 signal is smooth on the scale of a step. A robust scale of that series is the estimate.
 """
 
-from dataclasses import dataclass
+import math
 
 import numpy as np
 from jaxtyping import Float
@@ -16,26 +16,6 @@ from jaxtyping import Float
 # standard deviation of a Gaussian: 1 / Phi^{-1}(3/4), since half of the mass of a
 # standard Gaussian lies within Phi^{-1}(3/4) = 0.6745 of its median.
 _MAD_TO_STANDARD_DEVIATION = 1.4826
-
-
-@dataclass(frozen=True)
-class NoiseLevel:
-    """The noise standard deviation of a set of trajectories, estimated twice.
-
-    **Fields:**
-
-    - `second_order`: the estimate from second differences, which the inner radius
-        uses.
-    - `third_order`: the estimate from third differences, kept as a check. The two
-        agree where the signal is smooth on the scale of a step.
-    """
-
-    second_order: float
-    third_order: float
-
-    def relative_spread(self) -> float:
-        """The difference of the two estimates relative to the third-order one."""
-        return abs(self.second_order - self.third_order) / self.third_order
 
 
 def _robust_scale(
@@ -51,36 +31,49 @@ def _robust_scale(
     return float(np.mean(_MAD_TO_STANDARD_DEVIATION * deviation))
 
 
-def estimate_noise_level(u: Float[np.ndarray, "trajectories time dim"]) -> NoiseLevel:
-    """Estimate the standard deviation of additive noise on trajectories.
+def estimate_noise_level(
+    u: Float[np.ndarray, "trajectories time dim"], *, order: int
+) -> float:
+    """Estimate the standard deviation of additive noise on trajectories from their
+    differences of order `order` along time.
 
-    The second difference `(u[i-1] - 2 u[i] + u[i+1]) / sqrt(6)` and the third
-    difference `(-u[i-1] + 3 u[i] - 3 u[i+1] + u[i+2]) / sqrt(20)` along time have the
-    noise's standard deviation for independent noise of equal variance and a signal
-    that is locally a polynomial of degree one or two. The scale of each is the median
-    absolute deviation of each trajectory and coordinate, times 1.4826, averaged over
-    coordinates and trajectories. The estimate assumes a uniform time step.
+    The difference of order `k` has the binomial coefficients of `(1 - x)**k`, such
+    as `u[i] - 2 u[i+1] + u[i+2]` at order 2, and the sum of their squares is the
+    central binomial coefficient `C(2 k, k)`: 6 at order 2 and 20 at order 3. Divided
+    by its square root, the difference has the noise's standard deviation for
+    independent noise of equal variance and a signal that is locally a polynomial of
+    degree `k - 1`. The estimate is the median absolute deviation of each trajectory
+    and coordinate of that series, times 1.4826, averaged over coordinates and
+    trajectories. It assumes a uniform time step.
 
     The estimate of a noise variance from second differences of an equally spaced
     series is that of Gasser et al. 1986. Dai et al. 2017 use difference sequences of
-    higher order for the same estimate, and the third-order sequence here is one of
-    them.
+    higher order for the same estimate, and the binomial sequence of order 3 is one of
+    them. Two orders agree where the signal is smooth on the scale of a step.
 
     **Arguments:**
 
-    - `u`: the trajectories, with at least four time points.
+    - `u`: the trajectories, with more than `order` time points.
+    - `order`: the order of the difference, at least 1.
 
     **Returns:**
 
-    The two estimates as a `NoiseLevel`.
+    The estimate of the noise standard deviation.
+
+    **Raises:**
+
+    `ValueError` when `order` is below 1, or when the trajectories have too few time
+    points for one difference of that order.
     """
     u = np.asarray(u)
-    if u.shape[1] < 4:
+    if order < 1:
         raise ValueError(
-            f"A third difference needs at least 4 time points, got {u.shape[1]}."
+            f"The order of the difference must be at least 1, got {order}."
         )
-    second = (u[:, :-2] - 2 * u[:, 1:-1] + u[:, 2:]) / np.sqrt(6)
-    third = (-u[:, :-3] + 3 * u[:, 1:-2] - 3 * u[:, 2:-1] + u[:, 3:]) / np.sqrt(20)
-    return NoiseLevel(
-        second_order=_robust_scale(second), third_order=_robust_scale(third)
-    )
+    if u.shape[1] <= order:
+        raise ValueError(
+            f"A difference of order {order} needs at least {order + 1} time points, "
+            f"got {u.shape[1]}."
+        )
+    differences = np.diff(u, n=order, axis=1) / math.sqrt(math.comb(2 * order, order))
+    return _robust_scale(differences)
