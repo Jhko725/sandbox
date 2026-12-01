@@ -8,7 +8,10 @@ from .vector_field import AbstractVectorField
 
 
 class Chen99(AbstractVectorField):
-    """The three-dimensional Chen system, at the parameters `a`, `b`, `c`."""
+    """The three-dimensional Chen system, at the parameters `a`, `b`, `c`.
+
+    The system is that of Chen & Ueta 1999.
+    """
 
     a: float = 35
     b: float = 3
@@ -26,7 +29,10 @@ class Chen99(AbstractVectorField):
 
 
 class HyperChen05(AbstractVectorField):
-    """A four-dimensional hyperchaotic Chen system, at the parameters `a` to `r`."""
+    """A four-dimensional hyperchaotic Chen system, at the parameters `a` to `r`.
+
+    The system is that of Li et al. 2005.
+    """
 
     a: float = 35
     b: float = 3

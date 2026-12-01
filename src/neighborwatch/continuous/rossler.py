@@ -8,7 +8,10 @@ from .vector_field import AbstractVectorField
 
 
 class Rossler76(AbstractVectorField):
-    """The three-dimensional Rossler system, at the parameters `a`, `b`, `c`."""
+    """The three-dimensional Rossler system, at the parameters `a`, `b`, `c`.
+
+    The system is that of Rössler 1976.
+    """
 
     a: float = 0.2
     b: float = 0.2
@@ -26,7 +29,10 @@ class Rossler76(AbstractVectorField):
 
 
 class Rossler79(AbstractVectorField):
-    """The four-dimensional hyperchaotic Rossler system, at parameters `a` to `d`."""
+    """The four-dimensional hyperchaotic Rossler system, at parameters `a` to `d`.
+
+    The system is that of Rössler 1979.
+    """
 
     a: float = 0.25
     b: float = 3.0

@@ -8,7 +8,10 @@ from .vector_field import AbstractVectorField
 
 
 class Lorenz63(AbstractVectorField):
-    """The three-dimensional Lorenz system, at the parameters `sigma`, `beta`, `rho`."""
+    """The three-dimensional Lorenz system, at the parameters `sigma`, `beta`, `rho`.
+
+    The system is that of Lorenz 1963.
+    """
 
     sigma: float = 10
     beta: float = 8 / 3
@@ -26,7 +29,10 @@ class Lorenz63(AbstractVectorField):
 
 
 class Lorenz96(AbstractVectorField):
-    """The Lorenz96 system of `dim` coupled components with the forcing `F`."""
+    """The Lorenz96 system of `dim` coupled components with the forcing `F`.
+
+    The system is that of Lorenz 1996.
+    """
 
     dim: int = 6
     F: float = 10.0

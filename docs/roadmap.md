@@ -7,6 +7,7 @@ sources:
   - "docs/roadmap.md of the branch docs-conventions at 5b78193"
   - "plans/2026-12-01-contracts.md"
   - "Project document claude/roadmap-and-glossary-contracts-2026-11-30.md, third revision"
+  - "plans/2026-12-01-contracts-round-2.md"
 ---
 
 # Roadmap
@@ -71,6 +72,23 @@ throughout.
 | 7 | The remaining terms, the check against the old classes, and their deletion |
 | 8 | Write the documents of the branch, then stop for Joon's review |
 
+Round 2 applies Joon's review of round 1 (`7d79038`). It is planned in
+[`plans/2026-12-01-contracts-round-2.md`](plans/2026-12-01-contracts-round-2.md), and
+its units are numbered from 0 again. [unconfirmed]
+
+| Unit | Item |
+|---|---|
+| 0 | Open the round: the glossary row, the findings, this table and the bibliography; citations in the docstrings of the six systems |
+| 1 | One solve route: `continuous/solve.py`, `solve_ode_batch`, and `context_length` fixed on the vector-field rung |
+| 2 | The variational equations as a vector field; the Lyapunov code on `solve_ode` |
+| 3 | The loss interface: `evolve_neighborhood`, defaults on `AbstractTerm`, `JacobianMatchingTerm(system)` |
+| 4 | `Standardization`, `TimeSeriesDataset.to_hdf5`, one hash helper, one Lorenz63 helper for the tests |
+| 5 | The dataset as the raw file and `DatasetView` as the owner of every transform; the loader takes arrays |
+| 6 | The generation script writes a `TimeSeriesDataset` |
+| 7 | Neighbor selection without module constants and without its own chunking |
+| 8 | Table input and output as methods; the cache key with the PRNG key |
+| 9 | Write the documents of the round, run the full tier, then stop for Joon's review |
+
 ## Branch 4: `runner`
 
 The branch ports the trainer, the run object and the experiment layer of
@@ -129,6 +147,7 @@ what follows.
 |---|---|
 | Compare kinds of neighborhood discrepancy, each at its best number of neighbors per center: the MMD discrepancy as submitted, the MMD discrepancy on displacements scaled by the outer radius, and the paired displacement discrepancy with squared error, with a Huber penalty and after group averaging | stage 1 |
 | Compare three ways to evolve a neighborhood: the variational equations at first order, at second order, and the exact neighbor solve | stage 1 |
+| Revise the fixed bandwidths of the MMD discrepancy, and decide whether the initial step stays in the means over time (finding F15) | stage 1 |
 | Design round on the high-dimensional method: patch neighbors and their loss through the variational equations, the covariance term with a noise correction, and neighbors in a latent space [unconfirmed] | stage 1 |
 
 **Gate A.** Joon picks the neighborhood discrepancy and the way to evolve a
