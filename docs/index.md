@@ -1,7 +1,7 @@
 ---
 type: index
 status: current
-updated: 2026-12-01
+updated: 2026-12-02
 ---
 
 # Documentation index
@@ -59,7 +59,7 @@ None yet.
 |---|---|---|
 | `conventions` | [`2026-11-30-conventions.md`](changes/2026-11-30-conventions.md) | merged |
 | `prune-and-fold` | [`2026-11-30-prune-and-fold.md`](changes/2026-11-30-prune-and-fold.md) | merged |
-| `contracts` | [`2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) | landed |
+| `contracts` | [`2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) | in-progress |
 
 ## Plans (`plans/`)
 

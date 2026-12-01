@@ -13,7 +13,6 @@ import pytest
 from helpers import lorenz63_dataset, TOL
 from jaxtyping import Array, Bool, Float, Int, PRNGKeyArray
 from neighborwatch.data.dataset import TimeSeriesDataset
-from neighborwatch.data.view import DatasetView
 from neighborwatch.data.loaders import (
     AbstractBatching,
     Batch,
@@ -22,6 +21,7 @@ from neighborwatch.data.loaders import (
     RandomSampleBatching,
     SegmentLoader,
 )
+from neighborwatch.data.view import DatasetView
 from neighborwatch.neighborhood import selection
 from neighborwatch.neighborhood.selection import (
     build_neighbor_table,

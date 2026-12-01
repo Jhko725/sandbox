@@ -1,7 +1,7 @@
 ---
 type: dataset
 status: current
-updated: 2026-12-01
+updated: 2026-12-02
 sources:
   - "scripts/data_generation/generate_ode_data.py"
   - "scripts/data_generation/configs/config.yaml"
@@ -74,7 +74,7 @@ The files hold clean trajectories; noise is added at training time. Training rea
 standard deviation `noise_std_relative` to each standardized coordinate, for the
 training file and for the validation file. The noise of a file is drawn with
 `noise_seed` and the first 64 bits of the file's content hash, so the two files get
-different noise (`src/neighborwatch/data/identity.py`, `train_baselines.py`)
+different noise (`src/neighborwatch/data/view.py`, `train_baselines.py`)
 **[code]**.
 
 ## 3. Files
@@ -99,7 +99,7 @@ trajectory and time, with the hash of those states as its `source`
 (`src/neighborwatch/transforms/bijections.py`) **[code]**. The training view and the
 validation view are `DatasetView` objects with that one standardization, and both use
 every trajectory of their file (`num_trajectories=None`) **[code]**. A view
-standardizes the states and then adds the noise (`src/neighborwatch/data/identity.py`)
+standardizes the states and then adds the noise (`src/neighborwatch/data/view.py`)
 **[code]**. The script raises when the training view is not the source of its
 statistics **[code]**. No other transform is applied before training **[code]**.
 

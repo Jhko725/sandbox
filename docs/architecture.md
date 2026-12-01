@@ -1,7 +1,7 @@
 ---
 type: architecture
 status: current
-updated: 2026-12-01
+updated: 2026-12-02
 sources:
   - "docs/architecture.md of the branch docs-conventions at 5b78193"
   - "plans/2026-12-01-contracts.md"
@@ -48,7 +48,7 @@ src/neighborwatch/
 ├── transforms/       AbstractBijection, Standardization, TransformedODE
 ├── linalg.py         modified Gram-Schmidt
 ├── data/             dataset (TimeSeriesDataset, to_hdf5, from_hdf5,
-│                     generate_ode_dataset) · identity (DatasetView) · loaders
+│                     generate_ode_dataset) · view (DatasetView) · loaders
 │                     (Batch, SegmentLoader and the batching strategies)
 ├── models/           abstract (AbstractDynamicsModel, AbstractJacobianModel,
 │                     AbstractVectorFieldModel) · neuralode (NeuralODE) · build

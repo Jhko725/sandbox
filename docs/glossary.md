@@ -1,7 +1,7 @@
 ---
 type: glossary
 status: current
-updated: 2026-12-01
+updated: 2026-12-02
 sources:
   - "Project file ICLR2027 submission.pdf, Section 4 and Appendices F and G.2"
   - "Project document claude/roadmap-and-glossary-contracts-2026-11-30.md, third revision"
@@ -40,7 +40,7 @@ wording.
 | context | — | `context` and `context_length` of `AbstractDynamicsModel` (`models/abstract.py`) | The observed points that a model reads before it predicts. A Neural ODE has a context of one point, and JacobianODE of 15. | "warm-up", "history", "initial window" |
 | free-running prediction | — | `predict` of `AbstractDynamicsModel` | Prediction in which each step starts from the model's own previous prediction, with no observed state mixed in after the context. | "autonomous prediction", "open-loop prediction", "unforced rollout" |
 | neighbor table | — | `NeighborTable` in `neighborhood/table.py` | The stored neighbors of every center: a fixed number of indices per center and the count of those that are valid. The neighbors of a batch are drawn from it. | "adjacency matrix", "neighbor list", "neighbor cache" |
-| dataset view | — | `DatasetView` in `data/identity.py` | A dataset together with the number of trajectories used, the standardization, the noise level and the noise seed. Two runs train on the same data when their views are equal. | "noisy dataset", "data configuration" |
+| dataset view | — | `DatasetView` in `data/view.py` | A dataset together with the number of trajectories used, the standardization, the noise level and the noise seed. Two runs train on the same data when their views are equal. | "noisy dataset", "data configuration" |
 | run seed | — | none yet: `model.key.seed` and `random_seed` of the batching are separate until the branch `runner` | The one seed of a training run, from which the initialization of the model, the order of the batches and the draws of neighbors are derived. The noise seed is not derived from it. | "key", "random seed" alone |
 | neighbor rollout length | — | `neighbor_rollout_length` of `Loss` and of `SegmentLoader` | The number of time steps over which the neighbors of a center are evolved and compared. It is at most the rollout length of the trajectory loss. | "neighbor trajectory length", "neighbor horizon" |
 | unconditional regularization | — | `UnconditionalRegularization` in `losses/terms.py` | DySLIM's first term: the MMD between the observed states of a batch and the model's predictions from them. Its weight is $\lambda_1$. The name is the DySLIM paper's. | "invariant measure loss", "mmd 1" |

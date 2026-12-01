@@ -1,7 +1,7 @@
 ---
 type: change
-status: landed
-updated: 2026-12-01
+status: in-progress
+updated: 2026-12-02
 sources:
   - "../plans/2026-12-01-contracts.md"
   - "../plans/2026-12-01-contracts-round-2.md"
@@ -831,3 +831,17 @@ Open because the work belongs elsewhere:
 | `docs/architecture.md` — unit 9: the module map and the data flow after round 2. | Confirmed | None |
 | `docs/datasets/lorenz63.md` — unit 9: the generation, the noise and the preprocessing as the code of round 2 does them, and a line that the record is rewritten when the files are regenerated. | Confirmed | None |
 | `docs/verification.md` — unit 9: an open row for the first run on regenerated data (decision 10.23). | Confirmed | None |
+
+### Round 3: from `79f5d0e`
+
+| Change | Thoughts | Modifications |
+|---|---|---|
+| `docs/changes/2026-12-01-contracts.md` — status `in-progress`; this round opened. | | |
+| `docs/index.md` — this document `in-progress` again. | | |
+| `docs/architecture.md` — the module of `DatasetView` is named `view`, after the rename of `79f5d0e`. | | |
+| `docs/glossary.md` — the code name of the dataset view is `DatasetView` in `data/view.py`. | | |
+| `docs/datasets/lorenz63.md` — the two citations of `data/identity.py` name `data/view.py`. | | |
+| `src/neighborwatch/continuous/variational.py` — method core, whitespace only: the trailing space in the docstring that `79f5d0e` added is removed by the `trailing-whitespace` hook. | | |
+| `src/neighborwatch/data/__init__.py` — the imports are sorted by ruff after the rename of `identity.py` to `view.py`. | | |
+| `tests/test_neighbor_cache.py` — the imports are sorted by ruff after the rename. | | |
+| `src/neighborwatch/data/view.py` — the content of `data/identity.py` under the name that Joon gave it in `79f5d0e`; no line of it differs. | | |

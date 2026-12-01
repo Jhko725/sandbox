@@ -68,7 +68,7 @@ class VariationalEquations(AbstractVectorField):
             )
 
         def second(center_, neighbor_):
-            """Nested JVP trick from Nzoyem et al. 2025 for computing the second order 
+            """Nested JVP trick from Nzoyem et al. 2025 for computing the second order
             Taylor expansion."""
             # The derivative of `J(y) w` along `w` is `H(y)[w, w] - J(y) w`, since `w`
             # depends on `y`; `1.5 J w + 0.5 (H[w, w] - J w)` is `J w + H[w, w] / 2`.
