@@ -1,7 +1,7 @@
 ---
 type: reference
 status: current
-updated: 2026-12-01
+updated: 2026-12-02
 sources:
   - "UniversalForceReconstruction docs/coding-standards.md at b80a341"
   - "plans/2026-11-30-conventions.md, sections 2 and 5"
@@ -44,7 +44,9 @@ The strict checks apply to listed clean paths (rule R6). The list is held once, 
 `contracts` added the modules that it wrote or rewrote: `src/neighborwatch/continuous`,
 `models`, `data`, `neighborhood` and `losses` (assumption A3 of the plan
 [`plans/2026-12-01-contracts.md`](plans/2026-12-01-contracts.md)). Its second round
-added `src/neighborwatch/transforms`, which it rewrote. An entry is a
+added `src/neighborwatch/transforms`, which it rewrote. The branch `runner` added
+`src/neighborwatch/training` and `src/neighborwatch/experiment` (assumption C10 of the
+plan [`plans/2026-12-02-runner.md`](plans/2026-12-02-runner.md)). An entry is a
 directory or one file. The check scripts, `just check`'s `ty` call and the jaxtyping
 import hook of `tests/conftest.py` read the list with `tomllib`; ruff's per-file ignores
 in `pyproject.toml` carry a copy, because ruff cannot read it. A module joins the list

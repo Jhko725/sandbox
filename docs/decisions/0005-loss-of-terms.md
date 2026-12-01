@@ -6,6 +6,7 @@ id: ADR-0005
 sources:
   - "../plans/2026-12-01-contracts.md"
   - "../plans/2026-12-01-contracts-round-2.md"
+  - "../plans/2026-12-02-runner.md"
 ---
 
 # ADR-0005: A loss is named weighted terms over one shared prediction
@@ -27,14 +28,16 @@ sources:
 
 ## Decision
 
-A loss is `Loss(terms, default_weights, evolution, neighbor_rollout_length)`, and a method is a configuration of it.
+A loss is `Loss(terms, default_weights, evolution, neighbor_rollout_steps)`, and a method is a configuration of it.
 
 - **One prediction per batch.** `rollout` builds a `Prediction` once: the centers, the neighbors evolved by the chosen method of neighborhood evolution, the neighbors solved exactly when a term asks for them, and the model's Jacobians at the first states when a term asks for them. Under the exact neighbor solve, the two neighbor arrays are one array.
 - **Terms.** A term is a pure function of the prediction and the batch that returns a scalar. `AbstractTerm` gives the needs of a term on the predicted centers: no neighbors, no exactly solved neighbors, no Jacobians, and any model. A term overrides only what differs. The terms are `TrajectoryTerm`, `NeighborhoodTerm`, `UnconditionalRegularization`, `ConditionalRegularization` and `JacobianMatchingTerm(system)`, which takes the true system and computes its target by `analysis.jacobian.jacobian`.
+- **Rollouts in steps.** A rollout is counted in steps forward in time. `neighbor_rollout_steps` is the number of steps over which neighbors are evolved, so a neighbor's segment has one point more, and `Loss` raises when it is below 1.
+- **Means over time.** Every mean over time leaves out the initial step, where the prediction equals the data: in `TrajectoryTerm`, with and without neighbors, in `NeighborhoodTerm`, and in the two DySLIM terms. `JacobianMatchingTerm` has no time axis.
 - **Weights.** `loss(model, batch, weights=None)` returns the total, which is the sum of weight times value over the terms, and the values by term name. The weights default to `default_weights` and can be passed at the call.
 - **Neighborhood evolution.** `evolve_neighborhood(model, ts, center0, neighbors0, *, method)` advances a center and its neighbors over the neighbor rollout. It dispatches in its body on the method name: `"second_order"` and `"first_order"` solve the variational equations (ADR-0002), and `"exact"` is the exact neighbor solve. Another name raises. `required_model_class(method)` gives the model class that a method needs, and both `evolve_neighborhood` and `Loss.check` read it, so that class is stated once. The method is chosen on the loss and not inside a discrepancy.
 - **Discrepancies.** `NeighborhoodTerm` takes a neighborhood discrepancy, which receives the predicted and the observed neighbors and centers at one time. The kinds are `MMDDiscrepancy` and `PairedDisplacementDiscrepancy`.
-- **The check.** `Loss.check(model, loader)` raises, naming the term, when the loader yields no neighbors that a term needs, or when the model lacks a rung that a term or the evolution method needs. The training script calls it before training.
+- **The check.** `Loss.check(model, data)` takes a `SegmentData` and raises, naming the term, when the data hold no neighbors that a term needs, or when the model lacks a rung that a term or the evolution method needs. `Experiment.from_config` calls it for the training and the validation data before training.
 
 ## Consequences
 
@@ -44,6 +47,7 @@ A loss is `Loss(terms, default_weights, evolution, neighbor_rollout_length)`, an
 - The exact neighbors are solved once, which closes finding F9 for the method `exact`.
 - The centers of a prediction with neighbors come out of the joint solve of the neighborhood for the neighbor rollout and are continued from its last state, as in the old classes. A center-only solve would differ at the solver's tolerance.
 - A Jacobian matching term whose targets are estimated from neighbors has no interface yet. It gets one when it is built.
+- Leaving out the initial step multiplies each time-averaged term by the number of points over the number of steps. For the `neighborhood` method the trajectory term has 10 steps and the neighborhood term 4, so the factors are 11/10 and 5/4, and the neighborhood term gains about 14% against the trajectory term at the same weight. For the other three methods every term is scaled alike. Joon accepted the shift on 2026-12-02, and the weights are unchanged.
 - The method core is `neighborhood/`, `losses/` and `continuous/variational.py` (rule R1).
 
 ## Alternatives rejected
@@ -53,6 +57,8 @@ A loss is `Loss(terms, default_weights, evolution, neighbor_rollout_length)`, an
 - **Weights as fields only.** A schedule would have to rebuild the loss at every change.
 - **The evolution of the neighborhood inside the discrepancy.** The comparison of stage 2 would need one class per pair.
 - **Keep goldens of the old losses.** They would pin behavior that the next branch changes; the transition check was reported once and not kept.
+- **Means over time that include the initial step.** *Superseded* on 2026-12-02: the submitted losses averaged over every time of a segment, which added a zero to every mean (finding F15).
+- **Rollouts counted in points.** *Superseded* on 2026-12-02: `neighbor_rollout_length` counted the times of a neighbor's segment, while the glossary and the paper count steps.
 - **Three named functions and a registry of them.** *Superseded* on 2026-12-01: `second_order`, `first_order` and `exact` were three wrappers around one solve, looked up through `PROPAGATIONS`. The word "propagation" was the first plan's and was never agreed; the glossary's term is neighborhood evolution.
 - **A target provider for the Jacobian matching term.** *Superseded* on 2026-12-01: `true_system_targets` was a helper with one use.
 - **A base class for terms on the centers.** *Superseded* on 2026-12-01: such a term is the usual form of a loss, so its needs are the defaults of `AbstractTerm`.
@@ -62,3 +68,4 @@ A loss is `Loss(terms, default_weights, evolution, neighbor_rollout_length)`, an
 - 2026-12-01, `contracts`: accepted. Joon settled the terms, the shared prediction, the weights at the call and the separate evolution of the neighborhood in design rounds 5 to 7 (plan, decisions 10.11 to 10.13).
 - 2026-12-01, `contracts`, round 2: amended after Joon's review of round 1. The evolution of a neighborhood became one function that dispatches on a name, `AbstractTerm` gained concrete defaults, and `JacobianMatchingTerm` takes the true system (plan of round 2, decisions 10.7 to 10.9).
 - 2026-12-02, `contracts`, round 3: amended after Joon's review of round 2. `_model_requirement` became the public `required_model_class`, and `evolve_neighborhood` checks its model against it. Joon considered a strategy class for each method and left it until a fourth method asks for one.
+- 2026-12-02, `runner`: amended on Joon's decisions of 2026-12-02. The rollout is counted in steps, with `neighbor_rollout_steps` in place of `neighbor_rollout_length`; every mean over time leaves out the initial step; `Loss.check` takes a `SegmentData` (plan of `runner`, decisions 10.14 and 10.17).

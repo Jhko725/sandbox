@@ -6,8 +6,8 @@ sources:
   - "scripts/data_generation/generate_ode_data.py"
   - "scripts/data_generation/configs/config.yaml"
   - "scripts/data_generation/configs/system/lorenz63.yaml"
-  - "scripts/training/configs/data/lorenz63.yaml"
-  - "scripts/training/configs/data/base.yaml"
+  - "configs/data/lorenz63.yaml"
+  - "configs/data/base.yaml"
 ---
 
 # Dataset record: Lorenz63
@@ -70,21 +70,21 @@ The system is `neighborwatch.continuous.Lorenz63` at its default parameters
   `atol: 1e-10` with no bound on the number of steps.
 
 The files hold clean trajectories; noise is added at training time. Training reads
-`noise_std_relative: 0.0` and `noise_seed: 0` from
-`scripts/training/configs/data/base.yaml` **[code]**. A `DatasetView` adds noise of
-standard deviation `noise_std_relative` to each standardized coordinate, for the
+`noise_level: 0.0` and `noise_seed: 0` from
+`configs/data/base.yaml` **[code]**. A `DatasetView` adds noise of
+standard deviation `noise_level` to each standardized coordinate, for the
 training file and for the validation file. The noise of a file is drawn with
 `noise_seed` and the first 64 bits of the file's content hash, so the two files get
-different noise (`src/neighborwatch/data/view.py`, `train_baselines.py`)
+different noise (`src/neighborwatch/data/view.py`, `src/neighborwatch/experiment/run.py`)
 **[code]**.
 
 ## 3. Files
 
 | File | Split | Key settings | Used by |
 |---|---|---|---|
-| `data/take3/lorenz63_train.hdf5` | train | 50 trajectories, 10 periods at 100 points per period | `scripts/training/train_baselines.py` through `scripts/training/configs/data/lorenz63.yaml` **[code]**; no paper-record row or experiment report names it |
-| `data/take3/lorenz63_validation.hdf5` | validation | 50 trajectories, as above | `scripts/training/train_baselines.py`, as above **[code]**; no paper-record row or experiment report names it |
-| `data/take3/lorenz63_test.hdf5` | test | 50 trajectories, as above | unused: no script reads `loadpath.test` **[code]** |
+| `data/take3/lorenz63_train.hdf5` | train | 50 trajectories, 10 periods at 100 points per period | `scripts/train.py` through `configs/data/lorenz63.yaml` **[code]**; no paper-record row or experiment report names it |
+| `data/take3/lorenz63_validation.hdf5` | validation | 50 trajectories, as above | `scripts/train.py`, as above **[code]**; no paper-record row or experiment report names it |
+| `data/take3/lorenz63_test.hdf5` | test | 50 trajectories, as above | unused: no script reads `files.test` **[code]** |
 
 Each file stores the dataset variables `trajectories` (dimensions `traj`, `time`,
 `dim`) and `lyapunovs` (`dim`), the coordinate `time`, and the attributes `period` and
@@ -94,7 +94,7 @@ they carry `content_hash` is not recorded.
 
 ## 4. Preprocessing
 
-`train_baselines.py` computes a `Standardization` from the unstandardized states of
+`Experiment.from_config` computes a `Standardization` from the unstandardized states of
 the training file: the mean and the standard deviation of each coordinate over every
 trajectory and time, with the hash of those states as its `source`
 (`src/neighborwatch/transforms/bijections.py`) **[code]**. The training view and the
