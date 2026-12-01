@@ -8,7 +8,7 @@ from neighborwatch.analysis.lyapunov import calculate_lyapunov
 from neighborwatch.continuous import SolverConfig
 from neighborwatch.data.dataset import TimeSeriesDataset
 from neighborwatch.data.view import DatasetView
-from neighborwatch.misc import load_experiment
+from neighborwatch.io import load_experiment
 from neighborwatch.transforms import Standardization
 from omegaconf import DictConfig
 

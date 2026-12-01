@@ -1,15 +1,24 @@
 from pathlib import Path
 
+import equinox as eqx
 import hydra
 import jax
 import jax.numpy as jnp
 import numpy as np
 from neighborwatch.data.dataset import TimeSeriesDataset
 from neighborwatch.data.view import DatasetView
+from neighborwatch.io import load_experiment
 from neighborwatch.metrics import sinkhorn
-from neighborwatch.misc import load_experiment, predict_batch
 from neighborwatch.transforms import Standardization
 from omegaconf import DictConfig
+
+
+@eqx.filter_jit
+def predict_batch(model, t, u0_batch, *, batch_size: int | None):
+    def _predict(u0_):
+        return model.predict(t[:1], u0_[None], t)
+
+    return jax.lax.map(_predict, u0_batch, batch_size=batch_size)
 
 
 @hydra.main(

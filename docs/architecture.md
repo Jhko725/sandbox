@@ -63,8 +63,8 @@ src/neighborwatch/
 │                     displacement) · evolution (evolve_neighborhood)
 ├── training/         BaseTrainer · VanillaTrainer
 ├── utils/            array · tree · hashing (hash_arrays)
-├── io.py             load a model from a training checkpoint
-├── misc.py           load_experiment, predict_batch
+├── io.py             load a model from a training checkpoint (load_model,
+│                     load_experiment)
 ├── custom_types.py
 └── plotting/         axes_setters, custom_types
     ├── plots/        line and band, violin, comparison, scatter
