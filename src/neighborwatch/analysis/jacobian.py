@@ -1,13 +1,16 @@
 from functools import partial
 
-import diffrax as dfx
 import equinox as eqx
 import jax
 import jax.numpy as jnp
 import scipy.spatial as scspatial
 from jaxtyping import Array, Float
 
-from neighborwatch.continuous import AbstractVectorField, ode_term
+from neighborwatch.continuous import (
+    AbstractVectorField,
+    solve_ode,
+    SolverConfig,
+)
 
 
 def jacobian(
@@ -24,27 +27,13 @@ def one_step_jacobian(
     t: Float[Array, " batch"],
     u: Float[Array, "batch dim"],
     dt: float,
-    solver: dfx.AbstractAdaptiveSolver = dfx.Tsit5(),
-    rtol: float = 1e-7,
-    atol: float = 1e-7,
-    **diffeqsolve_kwargs,
+    config: SolverConfig = SolverConfig(atol=1e-7, rtol=1e-7),
 ) -> Float[Array, "batch dim dim"]:
     @eqx.filter_jacrev
     def _step_jacobian(
         u0: Float[Array, " dim"], t0: Float[Array, ""]
     ) -> Float[Array, " dim"]:
-        sol = dfx.diffeqsolve(
-            ode_term(ode.vector_field),
-            solver,
-            t0,
-            t0 + dt,
-            None,
-            u0,
-            stepsize_controller=dfx.PIDController(rtol=rtol, atol=atol),
-            args=None,
-            **diffeqsolve_kwargs,
-        )
-        return sol.ys[0]
+        return solve_ode(ode, jnp.asarray([t0, t0 + dt]), u0, config)[-1]
 
     return eqx.filter_vmap(_step_jacobian, in_axes=(0, 0))(u, t)
 

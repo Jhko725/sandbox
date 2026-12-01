@@ -3,7 +3,7 @@
 import abc
 import dataclasses
 from collections.abc import Callable
-from typing import cast
+from typing import Any, cast
 
 import diffrax as dfx
 import equinox as eqx
@@ -41,19 +41,6 @@ class AbstractVectorField(eqx.Module):
         return f"{cls}({args})"
 
 
-class _Autonomous(eqx.Module):
-    """A vector field `f(u)` in the signature `f(t, u, args)` that diffrax calls."""
-
-    vector_field: Callable[[PyTree[Array]], PyTree[Array]]
-
-    def __call__(
-        self, t: Float[Array, ""], u: PyTree[Array], args: object
-    ) -> PyTree[Array]:
-        """The time derivative at `u`; `t` and `args` are ignored."""
-        del t, args
-        return self.vector_field(u)
-
-
 def ode_term(vector_field: Callable[[PyTree[Array]], PyTree[Array]]) -> dfx.ODETerm:
     """The diffrax term of an autonomous vector field.
 
@@ -68,8 +55,16 @@ def ode_term(vector_field: Callable[[PyTree[Array]], PyTree[Array]]) -> dfx.ODET
 
     An `ODETerm` whose vector field ignores the time and the `args` of diffrax.
     """
+
+    def _vector_field(
+        t: Float[Array, ""], u: PyTree[Array], args: Any
+    ) -> PyTree[Array]:
+        """Wrapper to satisfy diffeqsolve's interface."""
+        del t, args
+        return vector_field(u)
+
     # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
-    return cast(dfx.ODETerm, dfx.ODETerm(_Autonomous(vector_field)))
+    return cast(dfx.ODETerm, dfx.ODETerm(_vector_field))
 
 
 @dataclasses.dataclass(frozen=True)

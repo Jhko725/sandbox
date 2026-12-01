@@ -209,7 +209,7 @@ class Loss(eqx.Module):
                 f"{sorted(self.terms)}."
             )
         values, aux = self.compute_terms(model, batch)
-        total = jnp.sum(
-            jnp.stack([weights[name] * values[name] for name in self.terms])
+        total = sum(
+            (weights[name] * values[name] for name in self.terms), start=jnp.zeros(())
         )
         return total, values | aux
