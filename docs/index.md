@@ -68,6 +68,7 @@ None yet.
 | `conventions`, `prune-and-fold` | [`2026-11-30-conventions.md`](plans/2026-11-30-conventions.md) | executed | the conventions of UniversalForceReconstruction, then the deletions and the fold into `neighborwatch` |
 | `contracts` | [`2026-12-01-contracts.md`](plans/2026-12-01-contracts.md) | executed | one model interface, one dataset identity, one neighbor table and one way to compose a loss |
 | `contracts`, round 2 | [`2026-12-01-contracts-round-2.md`](plans/2026-12-01-contracts-round-2.md) | executed | Joon's review of round 1: one solve route, the variational equations as a vector field, the dataset as the raw file with a view, a simpler neighbor selection and loss interface |
+| `runner` | [`2026-12-02-runner.md`](plans/2026-12-02-runner.md) | planned | the trainer, the run object and the experiment layer of `deep_isochron`, a loader that hands batches to the trainer, the rollout counted in steps, and `scripts/train.py` |
 
 ## Paper records (`papers/`)
 
