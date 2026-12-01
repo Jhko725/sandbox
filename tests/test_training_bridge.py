@@ -10,7 +10,7 @@ from helpers import lorenz63_dataset
 from hydra import compose, initialize_config_dir
 from hydra.utils import instantiate
 from neighborwatch.data.dataset import TimeSeriesDataset
-from neighborwatch.data.identity import DatasetView
+from neighborwatch.data.view import DatasetView
 from neighborwatch.losses import Loss
 from neighborwatch.neighborhood.selection import build_neighbor_table
 from neighborwatch.training import VanillaTrainer

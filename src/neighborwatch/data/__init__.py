@@ -1,7 +1,7 @@
 from .dataset import (
     TimeSeriesDataset as TimeSeriesDataset,
 )
-from .identity import (
+from .view import (
     DatasetView as DatasetView,
 )
 from .loaders import (

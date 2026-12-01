@@ -6,7 +6,7 @@ import jax.numpy as jnp
 import numpy as np
 from neighborwatch.analysis.lyapunov import calculate_lyapunov
 from neighborwatch.data.dataset import TimeSeriesDataset
-from neighborwatch.data.identity import DatasetView
+from neighborwatch.data.view import DatasetView
 from neighborwatch.misc import load_experiment
 from neighborwatch.transforms import Standardization
 from omegaconf import DictConfig

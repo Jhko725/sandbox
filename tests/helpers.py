@@ -9,8 +9,7 @@ import equinox as eqx
 import jax
 from jaxtyping import Array, Float
 from neighborwatch.continuous import AbstractVectorField, Lorenz63, SolverConfig
-from neighborwatch.data.dataset import TimeSeriesDataset
-from neighborwatch.data.utils import generate_ode_dataset
+from neighborwatch.data.dataset import generate_ode_dataset, TimeSeriesDataset
 from neighborwatch.models import NeuralODE
 
 

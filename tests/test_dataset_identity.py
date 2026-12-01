@@ -11,7 +11,7 @@ import xarray as xr
 from helpers import lorenz63_dataset, TOL
 from hypothesis import assume, given, strategies as st
 from neighborwatch.data.dataset import TimeSeriesDataset
-from neighborwatch.data.identity import DatasetView
+from neighborwatch.data.view import DatasetView
 from neighborwatch.transforms import Standardization
 from neighborwatch.utils.hashing import hash_arrays
 

@@ -122,11 +122,15 @@ def lyapunov_nonlinear(
 
 
 @eqx.filter_jit
-def calculate_lyapunov(model, t, u0, batch_size: int):
+def calculate_lyapunov(
+    model,
+    t,
+    u0,
+    batch_size: int,
+    config: SolverConfig = SolverConfig(rtol=1e-8, atol=1e-10, max_steps=8192),
+):
     lyas = jax.lax.map(
-        lambda u0_: lyapunov_gr(
-            model, u0_, t, SolverConfig(rtol=1e-7, atol=1e-7, max_steps=None)
-        )[0],
+        lambda u0_: lyapunov_gr(model, u0_, t, config)[0],
         u0,
         batch_size=batch_size,
     )

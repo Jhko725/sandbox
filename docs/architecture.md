@@ -47,9 +47,9 @@ src/neighborwatch/
 │                     Sinkhorn through ott-jax) · error
 ├── transforms/       AbstractBijection, Standardization, TransformedODE
 ├── linalg.py         modified Gram-Schmidt
-├── data/             dataset (TimeSeriesDataset, to_hdf5, from_hdf5) · identity
-│                     (DatasetView) · loaders (Batch, SegmentLoader and the batching
-│                     strategies) · utils.generate_ode_dataset
+├── data/             dataset (TimeSeriesDataset, to_hdf5, from_hdf5,
+│                     generate_ode_dataset) · identity (DatasetView) · loaders
+│                     (Batch, SegmentLoader and the batching strategies)
 ├── models/           abstract (AbstractDynamicsModel, AbstractJacobianModel,
 │                     AbstractVectorFieldModel) · neuralode (NeuralODE) · build
 │                     (build_mlp, build_neural_ode)

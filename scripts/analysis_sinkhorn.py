@@ -5,7 +5,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 from neighborwatch.data.dataset import TimeSeriesDataset
-from neighborwatch.data.identity import DatasetView
+from neighborwatch.data.view import DatasetView
 from neighborwatch.metrics import sinkhorn
 from neighborwatch.misc import load_experiment, predict_batch
 from neighborwatch.transforms import Standardization

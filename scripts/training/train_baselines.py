@@ -3,7 +3,7 @@ from pathlib import Path
 import hydra
 import jax
 from neighborwatch.data.dataset import TimeSeriesDataset
-from neighborwatch.data.identity import DatasetView
+from neighborwatch.data.view import DatasetView
 from neighborwatch.losses import Loss
 from neighborwatch.neighborhood.selection import load_or_build_table, validation_table
 from neighborwatch.training.vanilla import VanillaTrainer

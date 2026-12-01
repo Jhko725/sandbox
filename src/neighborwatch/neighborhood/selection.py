@@ -30,7 +30,7 @@ import jax.numpy as jnp
 import numpy as np
 from jaxtyping import Array, Float, Int, PRNGKeyArray
 
-from ..data.identity import DatasetView
+from ..data.view import DatasetView
 from ..utils.hashing import hash_arrays
 from .noise import estimate_noise_level, NoiseLevel
 from .table import NeighborTable
