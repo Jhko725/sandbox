@@ -9,10 +9,12 @@ import pytest
 from helpers import lorenz63_dataset
 from hydra import compose, initialize_config_dir
 from hydra.utils import instantiate
-from neighborwatch.data.dataset import Coordinates, TimeSeriesDataset
+from neighborwatch.data.dataset import TimeSeriesDataset
+from neighborwatch.data.identity import DatasetView
 from neighborwatch.losses import Loss
 from neighborwatch.neighborhood.selection import build_neighbor_table
 from neighborwatch.training import VanillaTrainer
+from neighborwatch.transforms import Standardization
 from omegaconf import DictConfig, OmegaConf
 
 
@@ -53,9 +55,8 @@ def compose_config(method: str, savedir: Path) -> DictConfig:
 
 @pytest.fixture(scope="module")
 def dataset() -> TimeSeriesDataset:
-    """Standardized Lorenz63 data: 4 trajectories of 200 points at a step of 0.01."""
-    raw = lorenz63_dataset(4, 2.0, seed=0)
-    return raw.standardize(Coordinates.of(raw))
+    """Lorenz63 data: 4 trajectories of 200 points at a step of 0.01."""
+    return lorenz63_dataset(4, 2.0, seed=0)
 
 
 @pytest.mark.slow
@@ -67,14 +68,23 @@ def test_two_training_steps_give_a_finite_loss(
     loader, and the three train for two finite steps."""
     cfg = compose_config(method, tmp_path)
     model = instantiate(cfg.model)
+    # The training view of train_baselines.py.
+    view = DatasetView(
+        dataset=dataset,
+        standardization=Standardization.compute(dataset.u),
+        num_trajectories=None,
+        noise_level=cfg.data.noise_std_relative,
+        noise_seed=cfg.data.noise_seed,
+    )
+    assert view.is_statistics_source
     key_table, key_loader = jax.random.split(jax.random.key(cfg.model.key.seed))
     loader_partial = instantiate(cfg.method.loader_partial)
     if "selection" in cfg.method:
         settings = instantiate(cfg.method.selection)
-        table = build_neighbor_table(dataset.u, settings, key=key_table)
-        loader = loader_partial(dataset, neighbor_table=table)
+        table = build_neighbor_table(view.noisy, settings, key=key_table)
+        loader = loader_partial(view.t, view.noisy, neighbor_table=table)
     else:
-        loader = loader_partial(dataset)
+        loader = loader_partial(view.t, view.noisy)
     loss_fn = instantiate(cfg.method.loss_fn)
     assert isinstance(loss_fn, Loss)
     loss_fn.check(model, loader)

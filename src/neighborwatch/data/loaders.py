@@ -16,22 +16,22 @@ import jax.numpy as jnp
 import numpy as np
 from jaxtyping import Array, Bool, Float, Int, PRNGKeyArray
 
-from neighborwatch.data.dataset import TimeSeriesDataset
 from neighborwatch.neighborhood.table import NeighborTable
 
 
 def get_trajectory_segments(
-    dataset: TimeSeriesDataset,
+    t: Float[Array | np.ndarray, "samples time"],
+    u: Float[Array | np.ndarray, "samples time dim"],
     sample_idx: Int[Array, ""],
     time_idx: Int[Array, ""],
     segment_length: int,
 ) -> tuple[Float[Array, " segment"], Float[Array, "segment dim"]]:
     """The times and the states of trajectory `sample_idx` from step `time_idx` on,
     for `segment_length` steps."""
-    t_segment = jax.lax.dynamic_index_in_dim(dataset.t, sample_idx, keepdims=False)
+    t_segment = jax.lax.dynamic_index_in_dim(t, sample_idx, keepdims=False)
     t_segment = jax.lax.dynamic_slice_in_dim(t_segment, time_idx, segment_length)
 
-    u_segment = jax.lax.dynamic_index_in_dim(dataset.u, sample_idx, keepdims=False)
+    u_segment = jax.lax.dynamic_index_in_dim(u, sample_idx, keepdims=False)
     u_segment = jax.lax.dynamic_slice_in_dim(u_segment, time_idx, segment_length)
     return t_segment, u_segment
 
@@ -225,10 +225,11 @@ class SegmentLoader(eqx.Module):
 
     **Fields:**
 
-    - `dataset`: the trajectories.
+    - `t`: the times of each trajectory.
+    - `u`: the states of each trajectory.
     - `segment_length`: the number of points of a center's segment.
     - `batch_strategy`: how the centers of a batch are chosen.
-    - `neighbor_table`: the neighbor table of `dataset`, or `None`.
+    - `neighbor_table`: the neighbor table of `u`, or `None`.
     - `num_neighbors`: the number of neighbors drawn for each center, or `None`
         without a table.
     - `neighbor_rollout_length`: the number of points of a neighbor's segment, at
@@ -237,7 +238,8 @@ class SegmentLoader(eqx.Module):
         center, computed at construction; `None` without a table.
     """
 
-    dataset: TimeSeriesDataset
+    t: Float[np.ndarray, "samples time"]
+    u: Float[np.ndarray, "samples time dim"]
     segment_length: int
     batch_strategy: AbstractBatching
     neighbor_table: NeighborTable | None
@@ -247,7 +249,8 @@ class SegmentLoader(eqx.Module):
 
     def __init__(
         self,
-        dataset: TimeSeriesDataset,
+        t: Float[np.ndarray, "samples time"],
+        u: Float[np.ndarray, "samples time dim"],
         segment_length: int,
         batch_strategy: AbstractBatching,
         *,
@@ -257,12 +260,17 @@ class SegmentLoader(eqx.Module):
     ):
         """**Raises:**
 
-        `ValueError` when `segment_length` is below 2; when only some of
+        `ValueError` when `t` and `u` disagree in their first two axes; when
+        `segment_length` is below 2; when only some of
         `neighbor_table`, `num_neighbors` and `neighbor_rollout_length` are given; when
-        the table has another number of centers than `dataset` has points; when
+        the table has another number of centers than `u` has points; when
         `num_neighbors` exceeds the slots of a row; or when `neighbor_rollout_length`
         is not between 1 and `segment_length`.
         """
+        if t.shape != u.shape[:2]:
+            raise ValueError(
+                f"t of shape {t.shape} does not match u of shape {u.shape}"
+            )
         if segment_length < 2:
             raise ValueError("Minimum allowed segment length is 2.")
         given = [
@@ -274,7 +282,8 @@ class SegmentLoader(eqx.Module):
                 "neighbor_table, num_neighbors and neighbor_rollout_length are given "
                 "together or not at all."
             )
-        self.dataset = dataset
+        self.t = t
+        self.u = u
         self.segment_length = segment_length
         self.batch_strategy = batch_strategy
         self.neighbor_table = neighbor_table
@@ -294,18 +303,18 @@ class SegmentLoader(eqx.Module):
                     f"{neighbor_rollout_length}."
                 )
             self.eligible = _eligible_slots(
-                dataset, neighbor_table, num_neighbors, neighbor_rollout_length
+                u, neighbor_table, num_neighbors, neighbor_rollout_length
             )
 
     @property
     def num_segments_per_traj(self) -> int:
         """The number of segments that start in one trajectory."""
-        return self.dataset.trajectory_length - self.segment_length + 1
+        return self.t.shape[1] - self.segment_length + 1
 
     @property
     def num_total_segments(self) -> int:
-        """The number of segments of the dataset."""
-        return len(self.dataset) * self.num_segments_per_traj
+        """The number of segments of all trajectories."""
+        return self.t.shape[0] * self.num_segments_per_traj
 
     @property
     def batch_size(self) -> int:
@@ -353,12 +362,12 @@ class SegmentLoader(eqx.Module):
         )
         key_draw, key_next = jax.random.split(key)
         traj_idx, time_idx = self.linear_to_sample_indices(linear_indices)
-        ts, centers = _segments(self.dataset, traj_idx, time_idx, self.segment_length)
+        ts, centers = _segments(self.t, self.u, traj_idx, time_idx, self.segment_length)
         if self.neighbor_table is None:
             neighbors = None
             valid = jnp.ones(ts.shape[0], dtype=bool)
         else:
-            center_points = traj_idx * self.dataset.trajectory_length + time_idx
+            center_points = traj_idx * self.t.shape[1] + time_idx
             neighbors, valid = self._draw_neighbors(center_points, key_draw)
         # The cast is type-level only: ty reads equinox's metaclass as returning
         # `Module`.
@@ -375,8 +384,8 @@ class SegmentLoader(eqx.Module):
         """The segments of `num_neighbors` neighbors of each center, drawn from the
         eligible slots of its row, and whether the center is valid.
 
-        `center_points` are indices into the flattened dataset. Every drawn neighbor
-        of an invalid center is replaced by the center itself.
+        `center_points` are indices into the flattened trajectories. Every drawn
+        neighbor of an invalid center is replaced by the center itself.
         """
         # The asserts narrow the optional fields, which __init__ sets together.
         assert self.neighbor_table is not None and self.eligible is not None
@@ -393,31 +402,30 @@ class SegmentLoader(eqx.Module):
         neighbor_points = jnp.where(
             valid[:, None], neighbor_points, center_points[:, None]
         )
-        neighbor_traj, neighbor_time = jnp.divmod(
-            neighbor_points, self.dataset.trajectory_length
-        )
+        neighbor_traj, neighbor_time = jnp.divmod(neighbor_points, self.t.shape[1])
         _, neighbors = jax.vmap(
             lambda traj, time: _segments(
-                self.dataset, traj, time, neighbor_rollout_length
+                self.t, self.u, traj, time, neighbor_rollout_length
             )
         )(neighbor_traj, neighbor_time)
         return jnp.swapaxes(neighbors, 1, 2), valid
 
 
 def _segments(
-    dataset: TimeSeriesDataset,
+    t: Float[Array | np.ndarray, "samples time"],
+    u: Float[Array | np.ndarray, "samples time dim"],
     traj_idx: Int[Array, " batch"],
     time_idx: Int[Array, " batch"],
     segment_length: int,
 ) -> tuple[Float[Array, "batch segment"], Float[Array, "batch segment dim"]]:
     """The segments of `get_trajectory_segments` for a batch of starting points."""
-    return jax.vmap(get_trajectory_segments, in_axes=(None, 0, 0, None))(
-        dataset, traj_idx, time_idx, segment_length
+    return jax.vmap(get_trajectory_segments, in_axes=(None, None, 0, 0, None))(
+        t, u, traj_idx, time_idx, segment_length
     )
 
 
 def _eligible_slots(
-    dataset: TimeSeriesDataset,
+    u: Float[np.ndarray, "samples time dim"],
     neighbor_table: NeighborTable,
     num_neighbors: int,
     neighbor_rollout_length: int,
@@ -427,16 +435,16 @@ def _eligible_slots(
 
     **Raises:**
 
-    `ValueError` when the table does not have one row per point of `dataset`, or when
+    `ValueError` when the table does not have one row per point of `u`, or when
     `num_neighbors` exceeds its slots.
     """
     indices = np.asarray(neighbor_table.indices)
     counts = np.asarray(neighbor_table.counts)
-    num_points = len(dataset) * dataset.trajectory_length
+    num_points = u.shape[0] * u.shape[1]
     num_centers, max_neighbors = indices.shape
     if num_centers != num_points:
         raise ValueError(
-            f"The neighbor table has {num_centers} centers, but the dataset has "
+            f"The neighbor table has {num_centers} centers, but the trajectories have "
             f"{num_points} points."
         )
     if num_neighbors > max_neighbors:
@@ -445,6 +453,6 @@ def _eligible_slots(
             "row of the neighbor table."
         )
     in_use = np.arange(max_neighbors) < counts[:, None]
-    time_length = dataset.trajectory_length
+    time_length = u.shape[1]
     has_future = indices % time_length + neighbor_rollout_length <= time_length
     return in_use & has_future

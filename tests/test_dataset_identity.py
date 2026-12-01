@@ -1,4 +1,4 @@
-"""The identity of a training set: a clean dataset with its content hash, and a view."""
+"""The identity of a training set: a dataset with its content hash, and a view of it."""
 
 from copy import replace
 from pathlib import Path
@@ -10,8 +10,8 @@ import pytest
 import xarray as xr
 from helpers import lorenz63_dataset, TOL
 from hypothesis import assume, given, strategies as st
-from neighborwatch.data.dataset import Coordinates, TimeSeriesDataset
-from neighborwatch.data.identity import apply_view, DatasetView, load_view
+from neighborwatch.data.dataset import TimeSeriesDataset
+from neighborwatch.data.identity import DatasetView
 from neighborwatch.transforms import Standardization
 from neighborwatch.utils.hashing import hash_arrays
 
@@ -48,15 +48,37 @@ def train_path(
     return path
 
 
-@given(noise_level=st.floats(min_value=0.0, max_value=1.0), seed=_SEEDS)
-def test_noisy_training_set_has_variance_one_plus_noise(
-    train_path: Path, noise_level: float, seed: int
-):
-    """Standardized by clean statistics and then noised at level `p`, each coordinate
-    has the standard deviation `sqrt(1 + p**2)`."""
-    noisy, view = load_view(
-        train_path, num_trajectories=None, noise_level=noise_level, noise_seed=seed
+def training_view(
+    dataset: TimeSeriesDataset,
+    *,
+    num_trajectories: int | None = None,
+    noise_level: float = 0.1,
+    noise_seed: int = 0,
+) -> DatasetView:
+    """The view of `dataset` standardized by the statistics of its own trajectories."""
+    count = len(dataset) if num_trajectories is None else num_trajectories
+    return DatasetView(
+        dataset=dataset,
+        standardization=Standardization.compute(dataset.u[:count]),
+        num_trajectories=num_trajectories,
+        noise_level=noise_level,
+        noise_seed=noise_seed,
     )
+
+
+def reversed_dataset(dataset: TimeSeriesDataset) -> TimeSeriesDataset:
+    """Another dataset of the same shape: the trajectories of `dataset` in reverse
+    order."""
+    return replace(dataset, t=dataset.t[::-1].copy(), u=dataset.u[::-1].copy())
+
+
+@given(noise_level=st.floats(min_value=0.0, max_value=1.0), seed=_SEEDS)
+def test_noisy_states_have_variance_one_plus_noise(
+    clean: TimeSeriesDataset, noise_level: float, seed: int
+):
+    """Standardized by its own statistics and then noised at level `p`, each coordinate
+    has the standard deviation `sqrt(1 + p**2)`."""
+    view = training_view(clean, noise_level=noise_level, noise_seed=seed)
     # The bound treats the clean standardized states x as fixed and only the noise e
     # as random; the noise is independent across points, while x is correlated along
     # each trajectory, which does not matter once x is fixed. Over the N points of one
@@ -65,7 +87,7 @@ def test_noisy_training_set_has_variance_one_plus_noise(
     # standard deviation p**2 sqrt(2 / N), and cov(x, e) = mean(x e) has p / sqrt(N);
     # the two are uncorrelated, so the sample variance has the standard deviation
     # p sqrt((2 p**2 + 4) / N) about 1 + p**2.
-    num_points = noisy.u.shape[0] * noisy.u.shape[1]
+    num_points = view.noisy.shape[0] * view.noisy.shape[1]
     p = view.noise_level
     sigma = p * np.sqrt((2 * p**2 + 4) / num_points)
     bound = (
@@ -73,51 +95,80 @@ def test_noisy_training_set_has_variance_one_plus_noise(
         + p**2 / num_points
         + TOL["standardized_variance"]
     )
-    variance = np.var(noisy.u, axis=(0, 1))
+    variance = np.var(view.noisy, axis=(0, 1))
     assert np.all(np.abs(variance - (1 + p**2)) <= bound), (variance, bound)
 
 
-def test_two_splits_of_one_view_get_different_noise(
-    clean: TimeSeriesDataset, train_path: Path, tmp_path: Path
-):
-    """A second file of the same shape gets noise that differs from the training
-    noise under the same view, and the same noise when the view is applied again."""
-    # The last trajectory first: another clean array of the same shape.
-    other_clean = replace(clean, t=clean.t[::-1].copy(), u=clean.u[::-1].copy())
-    other_path = tmp_path / "lorenz63_validation.hdf5"
-    other_clean.to_hdf5(other_path)
-    train, view = load_view(
-        train_path, num_trajectories=None, noise_level=0.1, noise_seed=0
-    )
-    train_noise = train.u - apply_view(train_path, view).clean.u
-
-    split = apply_view(other_path, view)
-    again = apply_view(other_path, view)
-
-    assert split.noisy.u.shape == train.u.shape
-    assert not np.allclose(split.noisy.u - split.clean.u, train_noise)
-    np.testing.assert_array_equal(again.noisy.u, split.noisy.u)
-
-
 @given(seed=_SEEDS, other_seed=_SEEDS)
-def test_noise_is_fixed_by_its_seed(train_path: Path, seed: int, other_seed: int):
-    """The same seed draws the same noise, another seed other noise, and the clean
-    split is the standardized file, untouched by the noise."""
+def test_noise_is_fixed_by_its_seed(
+    clean: TimeSeriesDataset, seed: int, other_seed: int
+):
+    """The same seed draws the same noise and another seed other noise, and the clean
+    states are the standardized states of the file whatever the seed."""
     assume(seed != other_seed)
-    _, view = load_view(
-        train_path, num_trajectories=None, noise_level=0.1, noise_seed=seed
-    )
-    split = apply_view(train_path, view)
-    clean_before = split.clean.u.copy()
+    view = training_view(clean, noise_seed=seed)
+    again = training_view(clean, noise_seed=seed)
+    other = replace(view, noise_seed=other_seed)
 
-    again = apply_view(train_path, view)
-    other = apply_view(train_path, replace(view, noise_seed=other_seed))
+    np.testing.assert_array_equal(again.noisy, view.noisy)
+    assert not np.array_equal(other.noisy, view.noisy)
+    np.testing.assert_array_equal(other.clean, view.clean)
+    expected = np.asarray(view.standardization(jnp.asarray(clean.u)))
+    np.testing.assert_array_equal(view.clean, expected)
 
-    np.testing.assert_array_equal(again.noisy.u, split.noisy.u)
-    assert not np.array_equal(other.noisy.u, split.noisy.u)
-    np.testing.assert_array_equal(split.clean.u, clean_before)
-    reloaded = TimeSeriesDataset.from_hdf5(train_path).standardize(view.coordinates)
-    np.testing.assert_array_equal(split.clean.u, reloaded.u)
+
+def test_two_files_of_one_shape_get_different_noise(clean: TimeSeriesDataset):
+    """Two files of the same shape under one standardization, noise level and seed get
+    different noise."""
+    view = training_view(clean)
+    other = replace(view, dataset=reversed_dataset(clean))
+
+    assert other.noisy.shape == view.noisy.shape
+    assert not np.allclose(other.noisy - other.clean, view.noisy - view.clean)
+
+
+@given(data=st.data())
+def test_noise_of_the_first_trajectories_does_not_depend_on_their_count(
+    clean: TimeSeriesDataset, data: st.DataObject
+):
+    """A view of the first `n` trajectories holds the first `n` trajectories of the
+    view of all of them, noise included, under one standardization."""
+    count = data.draw(st.integers(min_value=1, max_value=len(clean) - 1))
+    seed = data.draw(_SEEDS)
+    every = training_view(clean, noise_seed=seed)
+    first = replace(every, num_trajectories=count)
+
+    np.testing.assert_array_equal(first.t, every.t[:count])
+    np.testing.assert_array_equal(first.noisy, every.noisy[:count])
+
+
+def test_view_arrays_cannot_be_written(clean: TimeSeriesDataset):
+    """The arrays of a view are read-only, so that no caller changes the data of
+    another."""
+    view = training_view(clean)
+    for array in (view.t, view.clean, view.noisy):
+        with pytest.raises(ValueError, match="read-only"):
+            array[0, 0] = 0.0
+
+
+@pytest.mark.parametrize("num_trajectories", [0, 9])
+def test_a_trajectory_count_outside_the_file_raises(
+    clean: TimeSeriesDataset, num_trajectories: int
+):
+    """A view uses between 1 and all of the trajectories of its file."""
+    with pytest.raises(ValueError, match="num_trajectories"):
+        replace(training_view(clean), num_trajectories=num_trajectories)
+
+
+def test_the_training_view_is_the_source_of_its_statistics(clean: TimeSeriesDataset):
+    """A view standardized by the statistics of its own trajectories is their source;
+    the view of another file, or of fewer trajectories, under that standardization is
+    not."""
+    view = training_view(clean, num_trajectories=6)
+
+    assert view.is_statistics_source
+    assert not replace(view, dataset=reversed_dataset(clean)).is_statistics_source
+    assert not replace(view, num_trajectories=5).is_statistics_source
 
 
 def test_a_dataset_survives_a_write_and_a_load(
@@ -215,21 +266,6 @@ def test_content_hash_changes_in_the_last_bit(
     assert replace(clean, u=u).content_hash != clean.content_hash
 
 
-def _view() -> DatasetView:
-    """A view of three coordinates, with every field set."""
-    return DatasetView(
-        content_hash="a" * 64,
-        num_trajectories=4,
-        noise_level=0.1,
-        noise_seed=0,
-        coordinates=Coordinates(
-            mean=np.array([0.0, 1.0, 2.0]),
-            scale=np.array([1.0, 2.0, 3.0]),
-            source="b" * 64,
-        ),
-    )
-
-
 def _with_next_float(array: np.ndarray, index: int) -> np.ndarray:
     """`array` with entry `index` moved to the next float64."""
     changed = array.copy()
@@ -240,43 +276,69 @@ def _with_next_float(array: np.ndarray, index: int) -> np.ndarray:
 @pytest.mark.parametrize(
     "change",
     [
-        "content_hash",
+        "dataset",
         "num_trajectories",
         "noise_level",
         "noise_seed",
-        "coordinates.mean",
-        "coordinates.scale",
-        "coordinates.source",
+        "standardization.mean",
+        "standardization.scale",
+        "standardization.source",
     ],
 )
-def test_views_that_differ_in_one_field_have_different_digests(change: str):
-    """Each field of the view, and each field of its coordinates, enters the digest."""
-    view = _view()
-    coordinates = view.coordinates
+def test_views_that_differ_in_one_field_have_different_digests(
+    clean: TimeSeriesDataset, change: str
+):
+    """Each field of the view, and each field of its standardization, enters the
+    digest."""
+    view = training_view(clean, num_trajectories=4)
+    standardization = view.standardization
+    # The casts are type-level only: ty reads equinox's metaclass as returning
+    # `Module`.
     changed = {
-        "content_hash": lambda: replace(view, content_hash="c" * 64),
+        "dataset": lambda: replace(view, dataset=reversed_dataset(clean)),
         "num_trajectories": lambda: replace(view, num_trajectories=5),
         "noise_level": lambda: replace(
             view, noise_level=float(np.nextafter(view.noise_level, np.inf))
         ),
         "noise_seed": lambda: replace(view, noise_seed=1),
-        "coordinates.mean": lambda: replace(
+        "standardization.mean": lambda: replace(
             view,
-            coordinates=replace(
-                coordinates, mean=_with_next_float(coordinates.mean, 1)
+            standardization=cast(
+                Standardization,
+                Standardization(
+                    _with_next_float(standardization.mean, 1),
+                    standardization.scale,
+                    standardization.source,
+                ),
             ),
         ),
-        "coordinates.scale": lambda: replace(
+        "standardization.scale": lambda: replace(
             view,
-            coordinates=replace(
-                coordinates, scale=_with_next_float(coordinates.scale, 2)
+            standardization=cast(
+                Standardization,
+                Standardization(
+                    standardization.mean,
+                    _with_next_float(standardization.scale, 2),
+                    standardization.source,
+                ),
             ),
         ),
-        "coordinates.source": lambda: replace(
-            view, coordinates=replace(coordinates, source="c" * 64)
+        "standardization.source": lambda: replace(
+            view,
+            standardization=cast(
+                Standardization,
+                Standardization(standardization.mean, standardization.scale, "c" * 64),
+            ),
         ),
     }[change]()
     assert changed.digest() != view.digest()
+
+
+def test_the_digest_reads_the_resolved_trajectory_count(clean: TimeSeriesDataset):
+    """A view of every trajectory has one digest, whether its count is `None` or the
+    number of trajectories of the file."""
+    view = training_view(clean)
+    assert replace(view, num_trajectories=len(clean)).digest() == view.digest()
 
 
 def test_a_stored_hash_that_disagrees_with_the_arrays_raises(

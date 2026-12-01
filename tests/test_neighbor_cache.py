@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from helpers import lorenz63_dataset, TOL
 from jaxtyping import Array, Bool, Float, Int, PRNGKeyArray
-from neighborwatch.data.dataset import Coordinates, TimeSeriesDataset
+from neighborwatch.data.dataset import TimeSeriesDataset
 from neighborwatch.data.identity import DatasetView
 from neighborwatch.data.loaders import (
     AbstractBatching,
@@ -32,6 +32,7 @@ from neighborwatch.neighborhood.selection import (
     SelectionSettings,
 )
 from neighborwatch.neighborhood.table import NeighborTable
+from neighborwatch.transforms import Standardization
 
 
 _NOISE_LEVEL = 0.05
@@ -60,30 +61,25 @@ def clean() -> TimeSeriesDataset:
 
 @pytest.fixture(scope="module")
 def view(clean: TimeSeriesDataset) -> DatasetView:
-    """The view of the training set."""
+    """The view of the training set, standardized by its own statistics; its noisy
+    states are the training set of the tests."""
     return DatasetView(
-        content_hash=clean.content_hash,
-        num_trajectories=4,
+        dataset=clean,
+        standardization=Standardization.compute(clean.u),
+        num_trajectories=None,
         noise_level=_NOISE_LEVEL,
         noise_seed=0,
-        coordinates=Coordinates.of(clean),
     )
 
 
 @pytest.fixture(scope="module")
-def dataset(clean: TimeSeriesDataset, view: DatasetView) -> TimeSeriesDataset:
-    """The noisy, standardized training set of `view`."""
-    return clean.standardize(view.coordinates).add_noise(_NOISE_LEVEL, seed=0)
-
-
-@pytest.fixture(scope="module")
-def table(dataset: TimeSeriesDataset) -> NeighborTable:
+def table(view: DatasetView) -> NeighborTable:
     """The neighbor table of the training set."""
-    return build_neighbor_table(dataset.u, _SETTINGS, key=jax.random.key(0))
+    return build_neighbor_table(view.noisy, _SETTINGS, key=jax.random.key(0))
 
 
 def neighbor_loader(
-    dataset: TimeSeriesDataset, table: NeighborTable, batching: AbstractBatching
+    view: DatasetView, table: NeighborTable, batching: AbstractBatching
 ) -> SegmentLoader:
     """A loader of the training set that draws `_NUM_NEIGHBORS` neighbors."""
     # The casts of this file are type-level only: ty reads equinox's metaclass as
@@ -91,7 +87,8 @@ def neighbor_loader(
     return cast(
         SegmentLoader,
         SegmentLoader(
-            dataset,
+            view.t,
+            view.noisy,
             _SEGMENT_LENGTH,
             batching,
             neighbor_table=table,
@@ -149,13 +146,24 @@ def assert_tables_equal(first: NeighborTable, second: NeighborTable):
 
 def changed_views(view: DatasetView) -> dict[str, DatasetView]:
     """`view` with one field changed, for each field."""
-    coordinates = replace(view.coordinates, mean=view.coordinates.mean + 1.0)
+    standardization = view.standardization
+    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
+    shifted = cast(
+        Standardization,
+        Standardization(
+            standardization.mean + 1.0, standardization.scale, standardization.source
+        ),
+    )
     return {
-        "content_hash": replace(view, content_hash="0" * 64),
+        "dataset": replace(
+            view, dataset=replace(view.dataset, u=view.dataset.u[::-1].copy())
+        ),
         "num_trajectories": replace(view, num_trajectories=3),
-        "noise_level": replace(view, noise_level=np.nextafter(_NOISE_LEVEL, 1.0)),
+        "noise_level": replace(
+            view, noise_level=float(np.nextafter(_NOISE_LEVEL, 1.0))
+        ),
         "noise_seed": replace(view, noise_seed=1),
-        "coordinates": replace(view, coordinates=coordinates),
+        "standardization": replace(view, standardization=shifted),
     }
 
 
@@ -206,13 +214,11 @@ def counting(calls: list[int]) -> Callable[..., NeighborTable]:
     return build
 
 
-def test_second_call_reads_the_cache(
-    dataset: TimeSeriesDataset, view: DatasetView, tmp_path: Path
-):
+def test_second_call_reads_the_cache(view: DatasetView, tmp_path: Path):
     """The second call with the same inputs returns an equal table without a build."""
     calls: list[int] = []
     built = load_or_build_table(
-        dataset.u,
+        view.noisy,
         view,
         _SETTINGS,
         tmp_path,
@@ -220,7 +226,7 @@ def test_second_call_reads_the_cache(
         build=counting(calls),
     )
     read = load_or_build_table(
-        dataset.u,
+        view.noisy,
         view,
         _SETTINGS,
         tmp_path,
@@ -232,13 +238,11 @@ def test_second_call_reads_the_cache(
     assert_tables_equal(built, read)
 
 
-def test_a_cache_of_other_data_raises(
-    dataset: TimeSeriesDataset, view: DatasetView, tmp_path: Path
-):
+def test_a_cache_of_other_data_raises(view: DatasetView, tmp_path: Path):
     """A cache entry whose stored hash differs from the hash of the array raises
     instead of being rebuilt."""
-    load_or_build_table(dataset.u, view, _SETTINGS, tmp_path, key=jax.random.key(0))
-    other = dataset.u.copy()
+    load_or_build_table(view.noisy, view, _SETTINGS, tmp_path, key=jax.random.key(0))
+    other = view.noisy.copy()
     other[0, 0, 0] = np.nextafter(other[0, 0, 0], np.inf)
     with pytest.raises(ValueError, match="hash"):
         load_or_build_table(other, view, _SETTINGS, tmp_path, key=jax.random.key(0))
@@ -249,12 +253,8 @@ def test_validation_table_carries_the_training_radii(
 ):
     """The table of another split has the radii and the noise estimates of the
     training table, and one row per point of the split."""
-    validation = (
-        lorenz63_dataset(4, 2.49, seed=1)
-        .standardize(view.coordinates)
-        .add_noise(_NOISE_LEVEL, seed=1)
-    )
-    result = validation_table(validation.u, table, _SETTINGS, key=jax.random.key(0))
+    validation = replace(view, dataset=lorenz63_dataset(4, 2.49, seed=1)).noisy
+    result = validation_table(validation, table, _SETTINGS, key=jax.random.key(0))
     for name in (
         "inner_radius",
         "outer_radius",
@@ -262,15 +262,15 @@ def test_validation_table_carries_the_training_radii(
         "noise_third_order",
     ):
         assert float(getattr(result, name)) == float(getattr(table, name)), name
-    assert result.indices.shape == (validation.u.shape[0] * validation.u.shape[1], 64)
+    assert result.indices.shape == (validation.shape[0] * validation.shape[1], 64)
 
 
-def test_a_key_fixes_the_draws(dataset: TimeSeriesDataset, table: NeighborTable):
+def test_a_key_fixes_the_draws(view: DatasetView, table: NeighborTable):
     """Two loaders with the same key give the same batches; another key gives other
     neighbors for the same centers."""
     loaders = [
         neighbor_loader(
-            dataset,
+            view,
             table,
             cast(AbstractBatching, RandomSampleBatching(32, random_seed=0)),
         )
@@ -287,24 +287,24 @@ def test_a_key_fixes_the_draws(dataset: TimeSeriesDataset, table: NeighborTable)
 
 
 @pytest.fixture(scope="module")
-def full_batch(dataset: TimeSeriesDataset, table: NeighborTable) -> Batch:
+def full_batch(view: DatasetView, table: NeighborTable) -> Batch:
     """One batch of every segment of the training set."""
     return first_batch(
-        neighbor_loader(dataset, table, cast(AbstractBatching, FullBatching())),
+        neighbor_loader(view, table, cast(AbstractBatching, FullBatching())),
         jax.random.key(0),
     )
 
 
 def test_drawn_neighbors_are_distinct_stored_neighbors(
-    dataset: TimeSeriesDataset, table: NeighborTable, full_batch: Batch
+    view: DatasetView, table: NeighborTable, full_batch: Batch
 ):
     """A center is valid exactly when it has `_NUM_NEIGHBORS` eligible neighbors; the
     drawn neighbors of a valid center are distinct stored neighbors of it, and those
     of an invalid one are the center itself."""
     assert full_batch.neighbors is not None
-    time_length = dataset.trajectory_length
-    centers = point_indices(np.asarray(full_batch.centers[:, 0]), dataset.u)
-    neighbors = point_indices(np.asarray(full_batch.neighbors[:, 0]), dataset.u)
+    time_length = view.t.shape[1]
+    centers = point_indices(np.asarray(full_batch.centers[:, 0]), view.noisy)
+    neighbors = point_indices(np.asarray(full_batch.neighbors[:, 0]), view.noisy)
     expected_valid = eligible_counts(table, time_length)[centers] >= _NUM_NEIGHBORS
     valid: Bool[np.ndarray, " batch"] = np.asarray(full_batch.valid)
     np.testing.assert_array_equal(valid, expected_valid)
@@ -321,16 +321,16 @@ def test_drawn_neighbors_are_distinct_stored_neighbors(
 
 
 def test_no_neighbor_starts_near_the_end(
-    dataset: TimeSeriesDataset, table: NeighborTable, full_batch: Batch
+    view: DatasetView, table: NeighborTable, full_batch: Batch
 ):
     """Every drawn neighbor of a valid center is a stored neighbor with a full neighbor
     rollout after it. A neighbor is identified by the first state of its segment, so
     the check of the row also catches a segment that was shifted back to fit."""
     assert full_batch.neighbors is not None
-    time_length = dataset.trajectory_length
+    time_length = view.t.shape[1]
     valid = np.asarray(full_batch.valid)
-    centers = point_indices(np.asarray(full_batch.centers[valid, 0]), dataset.u)
-    neighbors = point_indices(np.asarray(full_batch.neighbors[valid, 0]), dataset.u)
+    centers = point_indices(np.asarray(full_batch.centers[valid, 0]), view.noisy)
+    neighbors = point_indices(np.asarray(full_batch.neighbors[valid, 0]), view.noisy)
     rows = np.asarray(table.indices)[centers]
     assert all(
         set(drawn) <= set(row) for drawn, row in zip(neighbors, rows, strict=True)
@@ -362,14 +362,14 @@ class RepeatedSegment(AbstractBatching):
 
 
 def test_draws_are_uniform_over_eligible_neighbors(
-    dataset: TimeSeriesDataset, table: NeighborTable
+    view: DatasetView, table: NeighborTable
 ):
     """Over `N` draws for one center with `E` eligible neighbors, each eligible
     neighbor is drawn and its count is Binomial(N, p) with `p = K / E`, since a draw is
     a uniform subset of `K` of the `E`. Each count lies within TOL["sampling_sigmas"]
     standard deviations `sqrt(N p (1 - p))` of `N p`, a false alarm of about 6e-7 per
     neighbor, and no ineligible neighbor is drawn."""
-    time_length = dataset.trajectory_length
+    time_length = view.t.shape[1]
     segments_per_trajectory = time_length - _SEGMENT_LENGTH + 1
     eligible = eligible_counts(table, time_length)
     # The first center of the first trajectory with between 2 K and 64 eligible
@@ -378,7 +378,7 @@ def test_draws_are_uniform_over_eligible_neighbors(
     num_eligible = int(eligible[center])
     assert num_eligible >= 2 * _NUM_NEIGHBORS
     loader = neighbor_loader(
-        dataset,
+        view,
         table,
         cast(AbstractBatching, RepeatedSegment(segment=center, size=_DRAWS_PER_BATCH)),
     )
@@ -388,7 +388,7 @@ def test_draws_are_uniform_over_eligible_neighbors(
     for _ in range(_NUM_BATCHES):
         batch, state = load_batch(state)
         assert batch.neighbors is not None
-        drawn.append(point_indices(np.asarray(batch.neighbors[:, 0]), dataset.u))
+        drawn.append(point_indices(np.asarray(batch.neighbors[:, 0]), view.noisy))
     values, counts = np.unique(np.concatenate(drawn), return_counts=True)
     stored = np.asarray(table.indices)[center, : int(table.counts[center])]
     expected = stored[stored % time_length <= time_length - _NEIGHBOR_ROLLOUT_LENGTH]

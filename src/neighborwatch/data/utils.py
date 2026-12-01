@@ -70,5 +70,4 @@ def generate_ode_dataset(
         u=u_data,
         period=None,
         lyapunovs=None,
-        coordinates=None,
     )

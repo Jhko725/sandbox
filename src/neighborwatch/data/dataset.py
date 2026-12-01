@@ -1,6 +1,5 @@
-"""The trajectories of one dataset, their content hash and their coordinates."""
+"""The trajectories of one dataset as stored in its file, and their content hash."""
 
-from collections.abc import Sequence
 from copy import replace
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -12,52 +11,13 @@ from jaxtyping import Float
 from ..utils.hashing import hash_arrays
 
 
-@dataclass(frozen=True, eq=False)
-class Coordinates:
-    """The affine coordinates of a standardized dataset: a state `x` of the system is
-    `(x - mean) / scale` in them.
-
-    **Fields:**
-
-    - `mean`: the mean of each coordinate of the set the statistics come from.
-    - `scale`: the standard deviation of each coordinate of that set.
-    - `source`: the content hash of that set.
-    """
-
-    mean: Float[np.ndarray, " dim"]
-    scale: Float[np.ndarray, " dim"]
-    source: str
-
-    @classmethod
-    def of(cls, dataset: "TimeSeriesDataset") -> "Coordinates":
-        """The coordinates in which `dataset` has zero mean and unit standard deviation
-        per coordinate, over every trajectory and time.
-
-        **Arguments:**
-
-        - `dataset`: a dataset in the coordinates of its system.
-
-        **Returns:**
-
-        The coordinates, with `source` the content hash of `dataset`.
-
-        **Raises:**
-
-        `ValueError` when `dataset` is already standardized.
-        """
-        if dataset.coordinates is not None:
-            raise ValueError("the dataset is already standardized")
-        return cls(
-            mean=np.mean(dataset.u, axis=(0, 1)),
-            scale=np.std(dataset.u, axis=(0, 1)),
-            source=dataset.content_hash,
-        )
-
-
 @dataclass(frozen=True, eq=False, kw_only=True)
 class TimeSeriesDataset:
-    """The trajectories of a dynamical system, as NumPy arrays that no JAX transform
-    sees.
+    """The trajectories of a dynamical system as stored in a file, in the coordinates
+    of the system, as NumPy arrays that no JAX transform sees.
+
+    A `DatasetView` turns a dataset into training data: it chooses the trajectories,
+    the standardization and the noise.
 
     **Fields:**
 
@@ -67,8 +27,6 @@ class TimeSeriesDataset:
         none was.
     - `lyapunovs`: the Lyapunov spectrum estimated when the data were generated, or
         `None` when none was.
-    - `coordinates`: the coordinates of `u`, or `None` for the coordinates of the
-        system.
     - `content_hash`: `hash_arrays(t, u)`, computed at construction.
     """
 
@@ -76,7 +34,6 @@ class TimeSeriesDataset:
     u: Float[np.ndarray, "samples time dim"]
     period: float | None
     lyapunovs: Float[np.ndarray, " dim"] | None
-    coordinates: Coordinates | None
     content_hash: str = field(init=False)
 
     def __post_init__(self) -> None:
@@ -113,47 +70,6 @@ class TimeSeriesDataset:
         """Every `downsample_factor`-th time point of each trajectory."""
         return replace(
             self, t=self.t[:, ::downsample_factor], u=self.u[:, ::downsample_factor]
-        )
-
-    def add_noise(
-        self,
-        noise_std: float | Float[np.ndarray, " dim"],
-        *,
-        seed: int | Sequence[int],
-    ) -> "TimeSeriesDataset":
-        """The dataset with independent Gaussian noise added to every state.
-
-        **Arguments:**
-
-        - `noise_std`: the standard deviation of the noise, one for all coordinates or
-            one per coordinate, in the coordinates of `u`.
-        - `seed`: the seed of NumPy's default generator, one integer or several. The
-            generator draws the noise of the whole array in C order; the noise of the
-            first `n` trajectories is then the same for every number of trajectories
-            after them.
-
-        **Returns:**
-
-        A new dataset; this one is unchanged.
-        """
-        if np.any(np.asarray(noise_std) < 0):
-            raise ValueError(f"noise_std must be nonnegative, got {noise_std}")
-        noise = np.random.default_rng(seed).normal(size=self.u.shape) * noise_std
-        return replace(self, u=self.u + noise)
-
-    def standardize(self, coordinates: Coordinates) -> "TimeSeriesDataset":
-        """The dataset in `coordinates`.
-
-        **Raises:**
-
-        `ValueError` when the dataset is already standardized.
-        """
-        if self.coordinates is not None:
-            raise ValueError("the dataset is already standardized")
-        return replace(
-            self,
-            u=(self.u - coordinates.mean) / coordinates.scale,
-            coordinates=coordinates,
         )
 
     def to_hdf5(self, filepath: str | Path) -> None:
@@ -203,7 +119,7 @@ class TimeSeriesDataset:
 
         **Returns:**
 
-        The dataset in the coordinates of its system.
+        The dataset.
 
         **Raises:**
 
@@ -218,7 +134,6 @@ class TimeSeriesDataset:
             u=u,
             period=float(stored.attrs["period"]),
             lyapunovs=stored["lyapunovs"].to_numpy(),
-            coordinates=None,
         )
         stored_hash = stored.attrs.get("content_hash")
         if stored_hash is None:

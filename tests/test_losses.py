@@ -15,7 +15,6 @@ from hypothesis import given
 from hypothesis.extra.numpy import arrays
 from jaxtyping import Array, Float
 from neighborwatch.continuous import Lorenz63, SolverConfig
-from neighborwatch.data.dataset import TimeSeriesDataset
 from neighborwatch.data.loaders import Batch, FullBatching, SegmentLoader
 from neighborwatch.losses import (
     AbstractNeighborhoodDiscrepancy,
@@ -284,10 +283,8 @@ class _Hold(AbstractDynamicsModel, strict=True):
 def _segment_loader() -> SegmentLoader:
     """A loader without a neighbor table, over two trajectories of zeros."""
     t = np.tile(np.linspace(0.0, 0.9, 10), (2, 1))
-    dataset = TimeSeriesDataset(
-        t=t, u=np.zeros((2, 10, _DIM)), period=None, lyapunovs=None, coordinates=None
-    )
-    return cast(SegmentLoader, SegmentLoader(dataset, _SEGMENT_LENGTH, FullBatching()))
+    u = np.zeros((2, 10, _DIM))
+    return cast(SegmentLoader, SegmentLoader(t, u, _SEGMENT_LENGTH, FullBatching()))
 
 
 def test_check_names_the_term_whose_needs_are_unmet():

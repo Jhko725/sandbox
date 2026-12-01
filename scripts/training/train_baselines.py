@@ -2,10 +2,12 @@ from pathlib import Path
 
 import hydra
 import jax
-from neighborwatch.data.identity import apply_view, load_view
+from neighborwatch.data.dataset import TimeSeriesDataset
+from neighborwatch.data.identity import DatasetView
 from neighborwatch.losses import Loss
 from neighborwatch.neighborhood.cache import load_or_build_table, validation_table
 from neighborwatch.training.vanilla import VanillaTrainer
+from neighborwatch.transforms import Standardization
 from omegaconf import DictConfig, OmegaConf
 
 
@@ -19,13 +21,27 @@ def main(cfg: DictConfig) -> None:
         jax.config.update("jax_default_device", jax.devices("gpu")[cfg.gpu_id])
 
     model = hydra.utils.instantiate(cfg.model)
-    dataset_train, view = load_view(
-        cfg.data.dataset.loadpath.train,
+    # Every trajectory of the training file. The validation view takes the
+    # standardization of the training view, computed from the unstandardized states of
+    # the training trajectories.
+    file_train = TimeSeriesDataset.from_hdf5(cfg.data.dataset.loadpath.train)
+    file_valid = TimeSeriesDataset.from_hdf5(cfg.data.dataset.loadpath.validation)
+    view = DatasetView(
+        dataset=file_train,
+        standardization=Standardization.compute(file_train.u),
         num_trajectories=None,
         noise_level=cfg.data.noise_std_relative,
         noise_seed=cfg.data.noise_seed,
     )
-    dataset_valid = apply_view(cfg.data.dataset.loadpath.validation, view).noisy
+    if not view.is_statistics_source:
+        raise ValueError("The training view is not the source of its statistics.")
+    view_valid = DatasetView(
+        dataset=file_valid,
+        standardization=view.standardization,
+        num_trajectories=None,
+        noise_level=cfg.data.noise_std_relative,
+        noise_seed=cfg.data.noise_seed,
+    )
 
     # One key per use, all from the seed of the model's key.
     key_table, key_validation_table, key_loader = jax.random.split(
@@ -36,16 +52,18 @@ def main(cfg: DictConfig) -> None:
         settings = hydra.utils.instantiate(cfg.method.selection)
         cache_dir = Path(cfg.data.dataset.loadpath.train).parent / "neighbor_tables"
         table_train = load_or_build_table(
-            dataset_train.u, view, settings, cache_dir, key=key_table
+            view.noisy, view, settings, cache_dir, key=key_table
         )
         table_valid = validation_table(
-            dataset_valid.u, table_train, settings, key=key_validation_table
+            view_valid.noisy, table_train, settings, key=key_validation_table
         )
-        loader_train = loader_partial(dataset_train, neighbor_table=table_train)
-        loader_valid = loader_partial(dataset_valid, neighbor_table=table_valid)
+        loader_train = loader_partial(view.t, view.noisy, neighbor_table=table_train)
+        loader_valid = loader_partial(
+            view_valid.t, view_valid.noisy, neighbor_table=table_valid
+        )
     else:
-        loader_train = loader_partial(dataset_train)
-        loader_valid = loader_partial(dataset_valid)
+        loader_train = loader_partial(view.t, view.noisy)
+        loader_valid = loader_partial(view_valid.t, view_valid.noisy)
 
     trainer: VanillaTrainer = hydra.utils.instantiate(cfg.training)
     trainer.savedir = trainer.savedir / cfg.method.subsavedir
