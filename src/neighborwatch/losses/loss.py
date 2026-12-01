@@ -31,52 +31,52 @@ class Loss(eqx.Module):
     - `default_weights`: the weight of each term, by the same names.
     - `evolution`: the method of neighborhood evolution, a `method` of
         `evolve_neighborhood`, or `None` when no term needs neighbors.
-    - `neighbor_rollout_length`: the number of times over which neighbors are evolved,
-        given with `evolution`.
+    - `neighbor_rollout_steps`: the number of time steps over which neighbors are
+        evolved, given with `evolution`; a neighbor's segment has one point more.
     """
 
     terms: dict[str, AbstractTerm]
     default_weights: dict[str, float]
     evolution: str | None = eqx.field(static=True)
-    neighbor_rollout_length: int | None = eqx.field(static=True)
+    neighbor_rollout_steps: int | None = eqx.field(static=True)
 
     def __init__(
         self,
         terms: Mapping[str, AbstractTerm],
         default_weights: Mapping[str, float],
         evolution: str | None,
-        neighbor_rollout_length: int | None,
+        neighbor_rollout_steps: int | None,
     ):
         """**Raises:**
 
         `ValueError` when `terms` and `default_weights` have different names; when a
-        term needs neighbors and `evolution` or `neighbor_rollout_length` is missing,
+        term needs neighbors and `evolution` or `neighbor_rollout_steps` is missing,
         or when no term does and either is given; when `evolution` is unknown; or when
-        `neighbor_rollout_length` is below 1.
+        `neighbor_rollout_steps` is below 1.
         """
         if set(terms) != set(default_weights):
             raise ValueError(
                 f"The terms {sorted(terms)} and the default weights "
                 f"{sorted(default_weights)} have different names."
             )
-        given = evolution is not None, neighbor_rollout_length is not None
+        given = evolution is not None, neighbor_rollout_steps is not None
         needed = any(term.needs_neighbors for term in terms.values())
         if given != (needed, needed):
             raise ValueError(
-                "evolution and neighbor_rollout_length are given exactly when a "
+                "evolution and neighbor_rollout_steps are given exactly when a "
                 f"term needs neighbors; needed: {needed}, given: {given}."
             )
         if evolution is not None:
             required_model_class(evolution)
-        if neighbor_rollout_length is not None and neighbor_rollout_length < 1:
+        if neighbor_rollout_steps is not None and neighbor_rollout_steps < 1:
             raise ValueError(
-                f"neighbor_rollout_length must be at least 1, got "
-                f"{neighbor_rollout_length}."
+                f"neighbor_rollout_steps must be at least 1, got "
+                f"{neighbor_rollout_steps}."
             )
         self.terms = dict(terms)
         self.default_weights = dict(default_weights)
         self.evolution = evolution
-        self.neighbor_rollout_length = neighbor_rollout_length
+        self.neighbor_rollout_steps = neighbor_rollout_steps
 
     @property
     def needs_exact_neighbors(self) -> bool:
@@ -129,17 +129,17 @@ class Loss(eqx.Module):
             )
         if not term.needs_neighbors:
             return problems
-        if loader.neighbor_table is None or loader.neighbor_rollout_length is None:
+        if loader.neighbor_table is None or loader.neighbor_rollout_steps is None:
             problems.append(
                 f"term {name!r} needs neighbors, and the loader has no neighbor table"
             )
         elif (
-            self.neighbor_rollout_length is not None
-            and loader.neighbor_rollout_length < self.neighbor_rollout_length
+            self.neighbor_rollout_steps is not None
+            and loader.neighbor_rollout_steps < self.neighbor_rollout_steps
         ):
             problems.append(
-                f"term {name!r} needs neighbors over {self.neighbor_rollout_length} "
-                f"times, and the loader yields {loader.neighbor_rollout_length}"
+                f"term {name!r} needs neighbors over {self.neighbor_rollout_steps} "
+                f"steps, and the loader yields {loader.neighbor_rollout_steps}"
             )
         if self.evolution is not None:
             requirement = required_model_class(self.evolution)
@@ -170,7 +170,7 @@ class Loss(eqx.Module):
             model,
             batch,
             self.evolution,
-            self.neighbor_rollout_length,
+            self.neighbor_rollout_steps,
             exact_neighbors=self.needs_exact_neighbors,
             jacobians=self.needs_jacobians,
         )

@@ -26,16 +26,18 @@ from neighborwatch.losses import (
     MMDDiscrepancy,
     NeighborhoodTerm,
     PairedDisplacementDiscrepancy,
+    Prediction,
     rollout,
     TrajectoryTerm,
     UnconditionalRegularization,
 )
 from neighborwatch.models import AbstractDynamicsModel, NeuralODE
+from neighborwatch.neighborhood.table import NeighborTable
 
 
 _DIM = 3
 _NUM_NEIGHBORS = 4
-_SEGMENT_LENGTH = 5
+_ROLLOUT_STEPS = 4
 _BANDWIDTH = (0.2, 0.5, 0.9, 1.3)
 
 
@@ -67,7 +69,7 @@ def make_loss(
     terms: Mapping[str, eqx.Module],
     default_weights: Mapping[str, float],
     evolution: str | None,
-    neighbor_rollout_length: int | None,
+    neighbor_rollout_steps: int | None,
 ) -> Loss:
     """The `Loss` of these arguments, with `terms` typed as the terms they are."""
     return cast(
@@ -76,7 +78,7 @@ def make_loss(
             cast(Mapping[str, AbstractTerm], terms),
             default_weights,
             evolution,
-            neighbor_rollout_length,
+            neighbor_rollout_steps,
         ),
     )
 
@@ -109,13 +111,14 @@ def lorenz_ode(solver: SolverConfig) -> NeuralODE:
 
 @pytest.fixture(scope="module")
 def random_batch() -> Batch:
-    """Two centers with segments of `_SEGMENT_LENGTH` points and `_NUM_NEIGHBORS`
+    """Two centers with segments of `_ROLLOUT_STEPS` steps and `_NUM_NEIGHBORS`
     neighbors each, from a fixed generator."""
     rng = np.random.default_rng(0)
-    ts = jnp.tile(jnp.linspace(0.0, 0.4, _SEGMENT_LENGTH), (2, 1))
-    centers = jnp.asarray(rng.normal(size=(2, _SEGMENT_LENGTH, _DIM)))
+    num_points = _ROLLOUT_STEPS + 1
+    ts = jnp.tile(jnp.linspace(0.0, 0.4, num_points), (2, 1))
+    centers = jnp.asarray(rng.normal(size=(2, num_points, _DIM)))
     neighbors = centers[:, :, None] + 0.1 * jnp.asarray(
-        rng.normal(size=(2, _SEGMENT_LENGTH, _NUM_NEIGHBORS, _DIM))
+        rng.normal(size=(2, num_points, _NUM_NEIGHBORS, _DIM))
     )
     return make_batch(ts, centers, neighbors)
 
@@ -141,13 +144,13 @@ def test_each_discrepancy_is_zero_on_equal_arguments(
 @given(offset=arrays(np.float64, (2,), elements=st.floats(0.1, 1.0, width=64)))
 def test_trajectory_term_of_a_held_state(offset: np.ndarray):
     """On data that jump by a constant `c` after the first time, a model that holds its
-    first state gives a trajectory term of `mean(c**2) * (T - 1) / T`.
+    first state gives a trajectory term of `mean(c**2)`.
 
     The model is the zero vector field, whose prediction stays at the observed first
-    state `x0`. The data are `x0` at the first time and `x0 + c` at the `T - 1` later
-    times, so the error is zero at the first time and `c` afterward. The mean of the
-    squared error over the two components and the `T` times, including the first, is
-    then `mean(c**2) * (T - 1) / T` (decision 10.14).
+    state `x0`. The data are `x0` at the first time and `x0 + c` at the later times, so
+    the error is `c` at every time after the first. The mean of the squared error over
+    the two components and the times after the first is then `mean(c**2)` (decision
+    10.17 of the plan of `runner`).
     """
     num_times = 6
     model = linear_ode(jnp.zeros((2, 2)), SOLVER["tight"])
@@ -160,10 +163,157 @@ def test_trajectory_term_of_a_held_state(offset: np.ndarray):
     batch = make_batch(jnp.tile(times, (2, 1)), x0s[:, None] + jumped[None], None)
     loss = make_loss({"trajectory": TrajectoryTerm()}, {"trajectory": 1.0}, None, None)
     values, _ = eqx.filter_jit(loss.compute_terms)(model, batch)
-    expected = float(np.mean(offset**2)) * (num_times - 1) / num_times
+    expected = float(np.mean(offset**2))
     np.testing.assert_allclose(
         float(values["trajectory"]), expected, rtol=TOL["trajectory_term"]
     )
+
+
+@given(
+    initial=arrays(
+        np.float64,
+        (2, 2, 1 + _NUM_NEIGHBORS, _DIM),
+        elements=st.floats(-2.0, 2.0, width=64),
+    )
+)
+def test_time_means_leave_out_the_initial_step(
+    random_batch: Batch, initial: np.ndarray
+):
+    """Each of the four time-averaged terms is unchanged when the predicted and the
+    observed values at the initial step alone are set to other values.
+
+    `initial[0]` replaces the predicted centers and neighbors at the initial step, and
+    `initial[1]` the observed ones; index 0 of the third axis is the center. The
+    unconditional regularization compares the predicted centers at each time with the
+    observed initial states, which it reads at every time, so for that term only the
+    predicted initial step is replaced.
+    """
+    rng = np.random.default_rng(1)
+    shifted_centers = random_batch.centers + 0.1 * rng.normal(
+        size=random_batch.centers.shape
+    )
+    assert random_batch.neighbors is not None
+    shifted_neighbors = random_batch.neighbors + 0.1 * rng.normal(
+        size=random_batch.neighbors.shape
+    )
+
+    def prediction_and_batch(
+        predicted_initial: Float[np.ndarray, "batch states dim"] | None,
+        observed_initial: Float[np.ndarray, "batch states dim"] | None,
+    ) -> tuple[Prediction, Batch]:
+        """The prediction and the batch, with the given initial steps in place."""
+        assert random_batch.neighbors is not None
+        predicted_centers, predicted_neighbors = shifted_centers, shifted_neighbors
+        observed_centers, observed_neighbors = (
+            random_batch.centers,
+            random_batch.neighbors,
+        )
+        if predicted_initial is not None:
+            predicted_centers = predicted_centers.at[:, 0].set(predicted_initial[:, 0])
+            predicted_neighbors = predicted_neighbors.at[:, 0].set(
+                predicted_initial[:, 1:]
+            )
+        if observed_initial is not None:
+            observed_centers = observed_centers.at[:, 0].set(observed_initial[:, 0])
+            observed_neighbors = observed_neighbors.at[:, 0].set(
+                observed_initial[:, 1:]
+            )
+        prediction = cast(
+            Prediction,
+            Prediction(
+                centers=predicted_centers,
+                neighbors=predicted_neighbors,
+                neighbors_exact=predicted_neighbors,
+                jacobians=None,
+            ),
+        )
+        return prediction, make_batch(
+            random_batch.ts, observed_centers, observed_neighbors
+        )
+
+    original = prediction_and_batch(None, None)
+    both_replaced = prediction_and_batch(initial[0], initial[1])
+    predicted_replaced = prediction_and_batch(initial[0], None)
+    terms = cast(
+        dict[str, AbstractTerm],
+        {
+            "trajectory": TrajectoryTerm(),
+            "trajectory with neighbors": TrajectoryTerm(include_neighbors=True),
+            "neighborhood": NeighborhoodTerm(PairedDisplacementDiscrepancy()),
+            "conditional": ConditionalRegularization(_BANDWIDTH),
+            "unconditional": UnconditionalRegularization(_BANDWIDTH),
+        },
+    )
+    for name, term in terms.items():
+        replaced = predicted_replaced if name == "unconditional" else both_replaced
+        np.testing.assert_allclose(
+            float(term(*replaced)),
+            float(term(*original)),
+            rtol=TOL["unread_values"],
+            err_msg=name,
+        )
+
+
+def test_neighborhood_term_of_one_step_is_the_discrepancy_at_the_second_time(
+    random_batch: Batch,
+):
+    """With the evolution method `"exact"` and a neighbor rollout of one step, the
+    neighborhood term is the discrepancy at the second time, averaged over the centers.
+
+    The model is the zero vector field, so the predicted center and neighbors at the
+    second time are the observed ones at the first. The paired displacement
+    discrepancy of center `b` is then the mean over neighbors and components of
+    `((n0 - c0) - (n1 - c1))**2`, with `c` and `n` the observed center and neighbors at
+    the first and the second time.
+    """
+    model = linear_ode(jnp.zeros((_DIM, _DIM)), SOLVER["tight"])
+    loss = make_loss(
+        {"neighborhood": NeighborhoodTerm(PairedDisplacementDiscrepancy())},
+        {"neighborhood": 1.0},
+        "exact",
+        1,
+    )
+    values, _ = eqx.filter_jit(loss.compute_terms)(model, random_batch)
+    assert random_batch.neighbors is not None
+    c = np.asarray(random_batch.centers)
+    n = np.asarray(random_batch.neighbors)
+    predicted = n[:, 0] - c[:, 0, None]
+    observed = n[:, 1] - c[:, 1, None]
+    expected = float(np.mean(np.mean((predicted - observed) ** 2, axis=(1, 2))))
+    np.testing.assert_allclose(
+        float(values["neighborhood"]), expected, rtol=TOL["neighborhood_term"]
+    )
+
+
+def test_rollout_counts_below_one_or_beyond_the_rollout_raise():
+    """`Loss` raises for a neighbor rollout of 0 steps, and `SegmentLoader` for a
+    rollout of 0 steps and for a neighbor rollout longer than the rollout."""
+    neighborhood = NeighborhoodTerm(PairedDisplacementDiscrepancy())
+    with pytest.raises(ValueError, match="neighbor_rollout_steps must be at least 1"):
+        make_loss({"neighborhood": neighborhood}, {"neighborhood": 1.0}, "exact", 0)
+    t = np.linspace(0.0, 0.9, 10)
+    u = np.zeros((2, 10, _DIM))
+    with pytest.raises(ValueError, match="rollout_steps must be at least 1"):
+        SegmentLoader(t, u, 0, FullBatching())
+    num_centers = u.shape[0] * u.shape[1]
+    table = NeighborTable(
+        indices=jnp.zeros((num_centers, 2), dtype=jnp.int32),
+        counts=jnp.zeros(num_centers, dtype=jnp.int32),
+        inner_radius=jnp.asarray(0.0),
+        outer_radius=jnp.asarray(1.0),
+    )
+    with pytest.raises(
+        ValueError, match=r"neighbor_rollout_steps must lie in \[1, 3\]"
+    ):
+        SegmentLoader(
+            t,
+            u,
+            3,
+            FullBatching(),
+            neighbor_table=table,
+            num_neighbors=1,
+            neighbor_rollout_steps=4,
+        )
 
 
 @given(displacements=neighborhoods(_NUM_NEIGHBORS, _DIM))
@@ -221,14 +371,12 @@ def test_exact_neighbors_are_solved_once(random_batch: Batch):
     solve, and they are absent when no term reads them."""
     model = tanh_ode(SOLVER["tight"])
     with_neighbors = {"trajectory": TrajectoryTerm(include_neighbors=True)}
-    exact_loss = make_loss(
-        with_neighbors, {"trajectory": 1.0}, "exact", _SEGMENT_LENGTH
-    )
+    exact_loss = make_loss(with_neighbors, {"trajectory": 1.0}, "exact", _ROLLOUT_STEPS)
     prediction = rollout(
         model,
         random_batch,
         "exact",
-        _SEGMENT_LENGTH,
+        _ROLLOUT_STEPS,
         exact_neighbors=exact_loss.needs_exact_neighbors,
         jacobians=False,
     )
@@ -238,7 +386,7 @@ def test_exact_neighbors_are_solved_once(random_batch: Batch):
         model,
         random_batch,
         "second_order",
-        _SEGMENT_LENGTH,
+        _ROLLOUT_STEPS,
         exact_neighbors=True,
         jacobians=False,
     )
@@ -250,13 +398,13 @@ def test_exact_neighbors_are_solved_once(random_batch: Batch):
         {"neighborhood": NeighborhoodTerm(MMDDiscrepancy(_BANDWIDTH))},
         {"neighborhood": 1.0},
         "second_order",
-        _SEGMENT_LENGTH,
+        _ROLLOUT_STEPS,
     )
     prediction = rollout(
         model,
         random_batch,
         "second_order",
-        _SEGMENT_LENGTH,
+        _ROLLOUT_STEPS,
         exact_neighbors=neighborhood_loss.needs_exact_neighbors,
         jacobians=False,
     )
@@ -284,7 +432,7 @@ def _segment_loader() -> SegmentLoader:
     """A loader without a neighbor table, over two trajectories of zeros."""
     t = np.linspace(0.0, 0.9, 10)
     u = np.zeros((2, 10, _DIM))
-    return cast(SegmentLoader, SegmentLoader(t, u, _SEGMENT_LENGTH, FullBatching()))
+    return cast(SegmentLoader, SegmentLoader(t, u, _ROLLOUT_STEPS, FullBatching()))
 
 
 def test_check_names_the_term_whose_needs_are_unmet():
@@ -299,7 +447,7 @@ def test_check_names_the_term_whose_needs_are_unmet():
         },
         {"trajectory": 1.0, "neighborhood": 100.0},
         "second_order",
-        _SEGMENT_LENGTH,
+        _ROLLOUT_STEPS,
     )
     with pytest.raises(ValueError, match="term 'neighborhood' needs neighbors"):
         loss.check(linear_ode(jnp.eye(_DIM), SOLVER["tight"]), loader)

@@ -19,15 +19,16 @@ loss_fn:
     trajectory: 1.0
     neighborhood: 100
   evolution: second_order
-  neighbor_rollout_length: ${..loader_partial.segment_length}
+  neighbor_rollout_steps: ${..loader_partial.neighbor_rollout_steps}
 
 loader_partial:
   _partial_: true
   _target_: neighborwatch.data.loaders.SegmentLoader
-  segment_length: 5
+  rollout_steps: 10
   num_neighbors: 32
-  # The old loader kept only neighbors with a full segment after them.
-  neighbor_rollout_length: ${.segment_length}
+  # The neighbors of the submitted method had 5 points (decision 10.14 of the
+  # plan of runner).
+  neighbor_rollout_steps: 4
   batch_strategy:
     _target_: neighborwatch.data.loaders.RandomSampleBatching
     batch_size: 2048

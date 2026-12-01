@@ -23,8 +23,8 @@ from neighborwatch.neighborhood.table import NeighborTable
 
 
 _NOISE_LEVEL = 0.05
-_SEGMENT_LENGTH = 11
-_NEIGHBOR_ROLLOUT_LENGTH = 11
+_ROLLOUT_STEPS = 10
+_NEIGHBOR_ROLLOUT_STEPS = 10
 _NUM_NEIGHBORS = 16
 
 # A table of at most 64 neighbors per center on 1,000 points, whose counts range from 0
@@ -64,11 +64,11 @@ def neighbor_loader(
         SegmentLoader(
             view.t,
             view.noisy,
-            _SEGMENT_LENGTH,
+            _ROLLOUT_STEPS,
             batching,
             neighbor_table=table,
             num_neighbors=_NUM_NEIGHBORS,
-            neighbor_rollout_length=_NEIGHBOR_ROLLOUT_LENGTH,
+            neighbor_rollout_steps=_NEIGHBOR_ROLLOUT_STEPS,
         ),
     )
 
@@ -95,12 +95,12 @@ def point_indices(
 def eligible_counts(
     table: NeighborTable, time_length: int
 ) -> Int[np.ndarray, " centers"]:
-    """The number of stored neighbors of each center that start at least
-    `_NEIGHBOR_ROLLOUT_LENGTH` points before the end of their trajectory."""
+    """The number of stored neighbors of each center that have at least
+    `_NEIGHBOR_ROLLOUT_STEPS` later points in their trajectory."""
     indices = np.asarray(table.indices)
     counts = np.asarray(table.counts)
     in_use = np.arange(indices.shape[1]) < counts[:, None]
-    starts_early = indices % time_length <= time_length - _NEIGHBOR_ROLLOUT_LENGTH
+    starts_early = indices % time_length < time_length - _NEIGHBOR_ROLLOUT_STEPS
     return np.sum(in_use & starts_early, axis=1)
 
 
@@ -143,7 +143,7 @@ def test_drawn_neighbors_are_distinct_stored_neighbors_with_a_full_rollout(
     itself. A neighbor is identified by the first state of its segment, so the check
     against the row also catches a segment that was shifted back to fit."""
     assert full_batch.neighbors is not None
-    assert full_batch.neighbors.shape[1] == _NEIGHBOR_ROLLOUT_LENGTH
+    assert full_batch.neighbors.shape[1] == _NEIGHBOR_ROLLOUT_STEPS + 1
     time_length = view.t.shape[0]
     centers = point_indices(np.asarray(full_batch.centers[:, 0]), view.noisy)
     neighbors = point_indices(np.asarray(full_batch.neighbors[:, 0]), view.noisy)
@@ -156,7 +156,7 @@ def test_drawn_neighbors_are_distinct_stored_neighbors_with_a_full_rollout(
     for center, drawn in zip(centers[valid], neighbors[valid], strict=True):
         assert len(set(drawn)) == _NUM_NEIGHBORS
         assert set(drawn) <= set(indices[center, : counts[center]])
-    last_start = time_length - _NEIGHBOR_ROLLOUT_LENGTH
+    last_start = time_length - _NEIGHBOR_ROLLOUT_STEPS - 1
     assert np.all(neighbors[valid] % time_length <= last_start)
     np.testing.assert_array_equal(
         neighbors[~valid],
@@ -195,7 +195,7 @@ def test_draws_are_uniform_over_eligible_neighbors(
     standard deviations `sqrt(N p (1 - p))` of `N p`, a false alarm of about 6e-7 per
     neighbor, and no ineligible neighbor is drawn."""
     time_length = view.t.shape[0]
-    segments_per_trajectory = time_length - _SEGMENT_LENGTH + 1
+    segments_per_trajectory = time_length - _ROLLOUT_STEPS
     eligible = eligible_counts(table, time_length)
     # The first center of the first trajectory with between 2 K and 64 eligible
     # neighbors, so that p lies below one half.
@@ -216,7 +216,7 @@ def test_draws_are_uniform_over_eligible_neighbors(
         drawn.append(point_indices(np.asarray(batch.neighbors[:, 0]), view.noisy))
     values, counts = np.unique(np.concatenate(drawn), return_counts=True)
     stored = np.asarray(table.indices)[center, : int(table.counts[center])]
-    expected = stored[stored % time_length <= time_length - _NEIGHBOR_ROLLOUT_LENGTH]
+    expected = stored[stored % time_length < time_length - _NEIGHBOR_ROLLOUT_STEPS]
     np.testing.assert_array_equal(values, np.sort(expected))
     num_draws = _DRAWS_PER_BATCH * _NUM_BATCHES
     p = _NUM_NEIGHBORS / num_eligible

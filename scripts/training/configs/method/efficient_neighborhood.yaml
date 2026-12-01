@@ -20,17 +20,17 @@ loss_fn:
     trajectory: 1.0
     neighborhood: 100
   evolution: second_order
-  neighbor_rollout_length: ${..loader_partial.segment_length}
+  neighbor_rollout_steps: ${..loader_partial.rollout_steps}
 
 loader_partial:
   _partial_: true
   _target_: neighborwatch.data.loaders.SegmentLoader
-  segment_length: 11
+  rollout_steps: 10
   # 64 centers with 31 neighbors each solve 64 x (31 + 1) = 2048 trajectories per
   # step, the batch size of vanilla.yaml.
   num_neighbors: 31
   # The old loader kept only neighbors with a full segment after them.
-  neighbor_rollout_length: ${.segment_length}
+  neighbor_rollout_steps: ${.rollout_steps}
   batch_strategy:
     _target_: neighborwatch.data.loaders.RandomSampleBatching
     batch_size: 64

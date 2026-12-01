@@ -49,6 +49,12 @@ TOL: dict[str, float] = {
     # Relative, in the units of a loss (state squared): a trajectory term from an
     # adaptive solve at SOLVER["tight"] of a zero vector field against its closed form.
     "trajectory_term": 1e-8,
+    # Relative, in the units of a loss (state squared): a neighborhood term from an
+    # adaptive solve at SOLVER["tight"] of a zero vector field against its closed form.
+    "neighborhood_term": 1e-8,
+    # Relative, in the units of a loss (state squared): a term recomputed after a
+    # change of values that it does not read, equal up to float64 rounding.
+    "unread_values": 1e-12,
     # Absolute, in the units of the state: two adaptive solves at SOLVER["tight"] of
     # the same neighborhood by different systems of equations.
     "neighborhood_evolution": 1e-8,

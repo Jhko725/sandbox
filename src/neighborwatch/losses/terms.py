@@ -73,13 +73,13 @@ class TrajectoryTerm(AbstractTerm):
     """The trajectory loss: the mean squared error between the predicted and the
     observed segments of the centers.
 
-    The mean runs over every time of a segment, the first included, where the
-    prediction starts from the observation (decision 10.14). With `include_neighbors`
-    the segments of the neighbors, predicted by the exact neighbor solve, count as
-    further centers: the term is then the mean over centers and neighbors of each
-    one's own mean squared error, as the efficient method of the submission computed
-    (decision 10.17). The neighbors of a center that is not valid count too, as they
-    did there.
+    The mean runs over the times of a segment after the first, since the prediction
+    starts from the observation (decision 10.17 of the plan of `runner`). With
+    `include_neighbors` the segments of the neighbors, predicted by the exact neighbor
+    solve, count as further centers: the term is then the mean over centers and
+    neighbors of each one's own mean squared error, as the efficient method of the
+    submission computed (decision 10.17 of the plan of `contracts`). The neighbors of a
+    center that is not valid count too, as they did there.
 
     **Fields:**
 
@@ -102,13 +102,15 @@ class TrajectoryTerm(AbstractTerm):
         """The mean squared error of the centers, and of the neighbors with
         `include_neighbors`."""
         if not self.include_neighbors:
-            return jnp.mean((prediction.centers - batch.centers) ** 2)
+            return jnp.mean((prediction.centers[:, 1:] - batch.centers[:, 1:]) ** 2)
         if prediction.neighbors_exact is None or batch.neighbors is None:
             raise ValueError("TrajectoryTerm with include_neighbors needs neighbors.")
         length = prediction.neighbors_exact.shape[1]
-        centers = jnp.mean((prediction.centers - batch.centers) ** 2, axis=(1, 2))
+        centers = jnp.mean(
+            (prediction.centers[:, 1:] - batch.centers[:, 1:]) ** 2, axis=(1, 2)
+        )
         neighbors = jnp.mean(
-            (prediction.neighbors_exact - batch.neighbors[:, :length]) ** 2,
+            (prediction.neighbors_exact[:, 1:] - batch.neighbors[:, 1:length]) ** 2,
             axis=(1, 3),
         )
         # Center-major order, as the old class flattened the neighbors.
@@ -119,8 +121,9 @@ class NeighborhoodTerm(AbstractTerm):
     """The neighborhood loss: the neighborhood discrepancy, averaged over the times of
     the neighbor rollout and then over the valid centers of the batch.
 
-    The mean over times includes the first time (decision 10.14). The mean over centers
-    divides by the number of valid centers, or by 1 when there is none.
+    The mean over times leaves out the first time (decision 10.17 of the plan of
+    `runner`). The mean over centers divides by the number of valid centers, or by 1
+    when there is none.
 
     **Fields:**
 
@@ -145,7 +148,7 @@ class NeighborhoodTerm(AbstractTerm):
             prediction.centers[:, :length],
             batch.centers[:, :length],
         )
-        per_center = jnp.mean(per_time, axis=1)
+        per_center = jnp.mean(per_time[:, 1:], axis=1)
         return jnp.sum(per_center * batch.valid) / jnp.clip(jnp.sum(batch.valid), min=1)
 
 
@@ -157,7 +160,8 @@ class UnconditionalRegularization(AbstractTerm):
     The predicted centers at each time are one sample, and the observed first states of
     the segments are the other. The MMD is `maximum_mean_discrepancy`, the V-statistic
     of the authors' code (Schiff et al. 2024, DySLIM, ICML; decision 10.18), and the
-    mean over times includes the first time (decision 10.14).
+    mean over times leaves out the first time (decision 10.17 of the plan of
+    `runner`).
 
     **Fields:**
 
@@ -176,7 +180,7 @@ class UnconditionalRegularization(AbstractTerm):
             ),
             in_axes=1,
         )(prediction.centers)
-        return jnp.mean(per_time)
+        return jnp.mean(per_time[1:])
 
 
 class ConditionalRegularization(AbstractTerm):
@@ -202,7 +206,7 @@ class ConditionalRegularization(AbstractTerm):
             ),
             in_axes=(1, 1),
         )(prediction.centers, batch.centers)
-        return jnp.mean(per_time)
+        return jnp.mean(per_time[1:])
 
 
 class JacobianMatchingTerm(AbstractTerm):

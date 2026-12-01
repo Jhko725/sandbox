@@ -39,7 +39,7 @@ def rollout(
     model: AbstractDynamicsModel,
     batch: Batch,
     evolution: str | None,
-    neighbor_rollout_length: int | None,
+    neighbor_rollout_steps: int | None,
     *,
     exact_neighbors: bool,
     jacobians: bool,
@@ -48,7 +48,7 @@ def rollout(
 
     Without an evolution method, each center's segment is predicted from its first
     state. With one, `evolve_neighborhood` evolves each center and its neighbors over
-    the first `neighbor_rollout_length` times of the segment, and the center's
+    the first `neighbor_rollout_steps + 1` times of the segment, and the center's
     prediction then continues from its last evolved state to the end of the segment.
     The centers of the first steps therefore come out of the evolution's own solve, as
     in the submitted method.
@@ -58,8 +58,8 @@ def rollout(
     - `model`: the model.
     - `batch`: the batch; it holds neighbors when `evolution` is given.
     - `evolution`: the method of `evolve_neighborhood`, or `None`.
-    - `neighbor_rollout_length`: the number of times over which neighbors are evolved,
-        given with `evolution`.
+    - `neighbor_rollout_steps`: the number of time steps over which neighbors are
+        evolved, given with `evolution`.
     - `exact_neighbors`: whether to fill `neighbors_exact`, which needs `evolution`.
         Each neighbor is then predicted on its own over its center's times; with the
         evolution method `"exact"` the neighbors are solved once and the array is
@@ -72,17 +72,17 @@ def rollout(
 
     **Raises:**
 
-    `ValueError` when only one of `evolution` and `neighbor_rollout_length` is given,
+    `ValueError` when only one of `evolution` and `neighbor_rollout_steps` is given,
     when `exact_neighbors` is set without an evolution method, when `batch` holds no
     neighbors and an evolution method is given, or when `jacobians` is set and `model`
     is not an `AbstractJacobianModel`.
     """
     jacobians_ = _first_jacobians(model, batch) if jacobians else None
-    if (evolution is None) != (neighbor_rollout_length is None):
+    if (evolution is None) != (neighbor_rollout_steps is None):
         raise ValueError(
-            "evolution and neighbor_rollout_length are given together or not at all."
+            "evolution and neighbor_rollout_steps are given together or not at all."
         )
-    if evolution is None or neighbor_rollout_length is None:
+    if evolution is None or neighbor_rollout_steps is None:
         if exact_neighbors:
             raise ValueError("exact_neighbors needs an evolution method.")
         centers = eqx.filter_vmap(lambda ts, u: model.predict(ts[:1], u[:1], ts))(
@@ -104,7 +104,9 @@ def rollout(
             f"The evolution method {evolution!r} needs a batch of neighbors."
         )
 
-    length = neighbor_rollout_length
+    # The neighbors are evolved at the neighbor_rollout_steps + 1 times that start
+    # the segment.
+    length = neighbor_rollout_steps + 1
     ts_neighbors = batch.ts[:, :length]
     neighbors0 = batch.neighbors[:, 0]
     centers, neighbors = eqx.filter_vmap(

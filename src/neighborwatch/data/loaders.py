@@ -24,14 +24,14 @@ def get_trajectory_segments(
     u: Float[Array | np.ndarray, "samples time dim"],
     sample_idx: Int[Array, ""],
     time_idx: Int[Array, ""],
-    segment_length: int,
+    num_points: int,
 ) -> tuple[Float[Array, " segment"], Float[Array, "segment dim"]]:
     """The times and the states of trajectory `sample_idx` from step `time_idx` on,
-    for `segment_length` steps. The trajectories share the times `t`."""
-    t_segment = jax.lax.dynamic_slice_in_dim(t, time_idx, segment_length)
+    for `num_points` points. The trajectories share the times `t`."""
+    t_segment = jax.lax.dynamic_slice_in_dim(t, time_idx, num_points)
 
     u_segment = jax.lax.dynamic_index_in_dim(u, sample_idx, keepdims=False)
-    u_segment = jax.lax.dynamic_slice_in_dim(u_segment, time_idx, segment_length)
+    u_segment = jax.lax.dynamic_slice_in_dim(u_segment, time_idx, num_points)
     return t_segment, u_segment
 
 
@@ -209,10 +209,11 @@ class SegmentLoader(eqx.Module):
     """Batches of trajectory segments of fixed length, with the neighbors of each
     center when a neighbor table is given.
 
-    A segment starts at any point of a trajectory that has `segment_length - 1` later
-    points; that point is the segment's center. A stored neighbor of a center is
-    eligible when its own trajectory has `neighbor_rollout_length - 1` later points,
-    so that its segment over the neighbor rollout exists (decision 10.22). A center is
+    A segment starts at any point of a trajectory that has `rollout_steps` later
+    points; that point is the segment's center, and the segment has
+    `rollout_steps + 1` points. A stored neighbor of a center is eligible when its own
+    trajectory has `neighbor_rollout_steps` later points, so that its segment over the
+    neighbor rollout exists (decision 10.22). A center is
     valid when it has at least `num_neighbors` eligible neighbors. A draw scores every
     slot of the center's row with a uniform random number, sets the score of an unused
     or ineligible slot to minus infinity, and takes the `num_neighbors` slots of the
@@ -226,90 +227,91 @@ class SegmentLoader(eqx.Module):
 
     - `t`: the times, which the trajectories share.
     - `u`: the states of each trajectory.
-    - `segment_length`: the number of points of a center's segment.
+    - `rollout_steps`: the number of time steps of a center's segment, one less than
+        its number of points.
     - `batch_strategy`: how the centers of a batch are chosen.
     - `neighbor_table`: the neighbor table of `u`, or `None`.
     - `num_neighbors`: the number of neighbors drawn for each center, or `None`
         without a table.
-    - `neighbor_rollout_length`: the number of points of a neighbor's segment, at
-        most `segment_length`, or `None` without a table.
+    - `neighbor_rollout_steps`: the number of time steps of a neighbor's segment,
+        one less than its number of points, at most `rollout_steps`, or `None` without
+        a table.
     - `eligible`: whether each slot of the table holds an eligible neighbor of its
         center, computed at construction; `None` without a table.
     """
 
     t: Float[np.ndarray, " time"]
     u: Float[np.ndarray, "samples time dim"]
-    segment_length: int
+    rollout_steps: int
     batch_strategy: AbstractBatching
     neighbor_table: NeighborTable | None
     num_neighbors: int | None
-    neighbor_rollout_length: int | None
+    neighbor_rollout_steps: int | None
     eligible: Bool[np.ndarray, "centers max_neighbors"] | None
 
     def __init__(
         self,
         t: Float[np.ndarray, " time"],
         u: Float[np.ndarray, "samples time dim"],
-        segment_length: int,
+        rollout_steps: int,
         batch_strategy: AbstractBatching,
         *,
         neighbor_table: NeighborTable | None = None,
         num_neighbors: int | None = None,
-        neighbor_rollout_length: int | None = None,
+        neighbor_rollout_steps: int | None = None,
     ):
         """**Raises:**
 
         `ValueError` when `t` does not have one time per point of a trajectory of `u`;
-        when
-        `segment_length` is below 2; when only some of
-        `neighbor_table`, `num_neighbors` and `neighbor_rollout_length` are given; when
-        the table has another number of centers than `u` has points; when
-        `num_neighbors` exceeds the slots of a row; or when `neighbor_rollout_length`
-        is not between 1 and `segment_length`.
+        when `rollout_steps` is below 1; when only some of `neighbor_table`,
+        `num_neighbors` and `neighbor_rollout_steps` are given; when the table has
+        another number of centers than `u` has points; when `num_neighbors` exceeds the
+        slots of a row; or when `neighbor_rollout_steps` is not between 1 and
+        `rollout_steps`.
         """
         if t.shape != u.shape[1:2]:
             raise ValueError(
                 f"t of shape {t.shape} does not match u of shape {u.shape}"
             )
-        if segment_length < 2:
-            raise ValueError("Minimum allowed segment length is 2.")
+        if rollout_steps < 1:
+            raise ValueError(f"rollout_steps must be at least 1, got {rollout_steps}.")
         given = [
             value is not None
-            for value in (neighbor_table, num_neighbors, neighbor_rollout_length)
+            for value in (neighbor_table, num_neighbors, neighbor_rollout_steps)
         ]
         if any(given) and not all(given):
             raise ValueError(
-                "neighbor_table, num_neighbors and neighbor_rollout_length are given "
+                "neighbor_table, num_neighbors and neighbor_rollout_steps are given "
                 "together or not at all."
             )
         self.t = t
         self.u = u
-        self.segment_length = segment_length
+        self.rollout_steps = rollout_steps
         self.batch_strategy = batch_strategy
         self.neighbor_table = neighbor_table
         self.num_neighbors = num_neighbors
-        self.neighbor_rollout_length = neighbor_rollout_length
+        self.neighbor_rollout_steps = neighbor_rollout_steps
         self.eligible = None
         if (
             neighbor_table is not None
             and num_neighbors is not None
-            and neighbor_rollout_length is not None
+            and neighbor_rollout_steps is not None
         ):
             # The bound keeps the segment of a center, which stands in for the
             # neighbors of an invalid center, inside its trajectory.
-            if not 1 <= neighbor_rollout_length <= segment_length:
+            if not 1 <= neighbor_rollout_steps <= rollout_steps:
                 raise ValueError(
-                    f"neighbor_rollout_length must lie in [1, {segment_length}], got "
-                    f"{neighbor_rollout_length}."
+                    f"neighbor_rollout_steps must lie in [1, {rollout_steps}], got "
+                    f"{neighbor_rollout_steps}."
                 )
             self.eligible = _eligible_slots(
-                u, neighbor_table, num_neighbors, neighbor_rollout_length
+                u, neighbor_table, num_neighbors, neighbor_rollout_steps
             )
 
     @property
     def num_segments_per_traj(self) -> int:
         """The number of segments that start in one trajectory."""
-        return self.u.shape[1] - self.segment_length + 1
+        return self.u.shape[1] - self.rollout_steps
 
     @property
     def num_total_segments(self) -> int:
@@ -362,7 +364,9 @@ class SegmentLoader(eqx.Module):
         )
         key_draw, key_next = jax.random.split(key)
         traj_idx, time_idx = self.linear_to_sample_indices(linear_indices)
-        ts, centers = _segments(self.t, self.u, traj_idx, time_idx, self.segment_length)
+        ts, centers = _segments(
+            self.t, self.u, traj_idx, time_idx, self.rollout_steps + 1
+        )
         if self.neighbor_table is None:
             neighbors = None
             valid = jnp.ones(ts.shape[0], dtype=bool)
@@ -390,8 +394,8 @@ class SegmentLoader(eqx.Module):
         # The asserts narrow the optional fields, which __init__ sets together.
         assert self.neighbor_table is not None and self.eligible is not None
         assert self.num_neighbors is not None
-        assert self.neighbor_rollout_length is not None
-        neighbor_rollout_length = self.neighbor_rollout_length
+        assert self.neighbor_rollout_steps is not None
+        num_points = self.neighbor_rollout_steps + 1
         eligible = jnp.asarray(self.eligible)[center_points]
         scores = jnp.where(eligible, jax.random.uniform(key, eligible.shape), -jnp.inf)
         _, slots = jax.lax.top_k(scores, self.num_neighbors)
@@ -404,9 +408,7 @@ class SegmentLoader(eqx.Module):
         )
         neighbor_traj, neighbor_time = jnp.divmod(neighbor_points, self.u.shape[1])
         _, neighbors = jax.vmap(
-            lambda traj, time: _segments(
-                self.t, self.u, traj, time, neighbor_rollout_length
-            )
+            lambda traj, time: _segments(self.t, self.u, traj, time, num_points)
         )(neighbor_traj, neighbor_time)
         return jnp.swapaxes(neighbors, 1, 2), valid
 
@@ -416,11 +418,11 @@ def _segments(
     u: Float[Array | np.ndarray, "samples time dim"],
     traj_idx: Int[Array, " batch"],
     time_idx: Int[Array, " batch"],
-    segment_length: int,
+    num_points: int,
 ) -> tuple[Float[Array, "batch segment"], Float[Array, "batch segment dim"]]:
     """The segments of `get_trajectory_segments` for a batch of starting points."""
     return jax.vmap(get_trajectory_segments, in_axes=(None, None, 0, 0, None))(
-        t, u, traj_idx, time_idx, segment_length
+        t, u, traj_idx, time_idx, num_points
     )
 
 
@@ -428,10 +430,10 @@ def _eligible_slots(
     u: Float[np.ndarray, "samples time dim"],
     neighbor_table: NeighborTable,
     num_neighbors: int,
-    neighbor_rollout_length: int,
+    neighbor_rollout_steps: int,
 ) -> Bool[np.ndarray, "centers max_neighbors"]:
     """Whether each slot of `neighbor_table` holds a neighbor whose trajectory has
-    `neighbor_rollout_length - 1` later points, computed in NumPy.
+    `neighbor_rollout_steps` later points, computed in NumPy.
 
     **Raises:**
 
@@ -454,5 +456,5 @@ def _eligible_slots(
         )
     in_use = np.arange(max_neighbors) < counts[:, None]
     time_length = u.shape[1]
-    has_future = indices % time_length + neighbor_rollout_length <= time_length
+    has_future = indices % time_length + neighbor_rollout_steps < time_length
     return in_use & has_future
