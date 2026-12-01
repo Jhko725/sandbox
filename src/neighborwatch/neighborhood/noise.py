@@ -33,12 +33,19 @@ class NoiseLevel:
     second_order: float
     third_order: float
 
+    def relative_spread(self) -> float:
+        """The difference of the two estimates relative to the third-order one."""
+        return abs(self.second_order - self.third_order) / self.third_order
+
 
 def _robust_scale(
     differences: Float[np.ndarray, "trajectories time dim"],
 ) -> float:
     """The median absolute deviation of each trajectory and coordinate along time,
-    times 1.4826, averaged over coordinates and trajectories."""
+    times 1.4826, averaged over coordinates and trajectories.
+
+    The median absolute deviation is a robust estimate of scale (Hampel 1974).
+    """
     median = np.median(differences, axis=1, keepdims=True)
     deviation = np.median(np.abs(differences - median), axis=1)
     return float(np.mean(_MAD_TO_STANDARD_DEVIATION * deviation))
@@ -53,6 +60,11 @@ def estimate_noise_level(u: Float[np.ndarray, "trajectories time dim"]) -> Noise
     that is locally a polynomial of degree one or two. The scale of each is the median
     absolute deviation of each trajectory and coordinate, times 1.4826, averaged over
     coordinates and trajectories. The estimate assumes a uniform time step.
+
+    The estimate of a noise variance from second differences of an equally spaced
+    series is that of Gasser et al. 1986. Dai et al. 2017 use difference sequences of
+    higher order for the same estimate, and the third-order sequence here is one of
+    them.
 
     **Arguments:**
 

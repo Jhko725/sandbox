@@ -1,6 +1,7 @@
 """The neighbor table: a fixed number of stored neighbors for every center."""
 
 import equinox as eqx
+import numpy as np
 from jaxtyping import Array, Float, Int
 
 
@@ -33,3 +34,13 @@ class NeighborTable(eqx.Module):
     outer_radius: Float[Array, ""]
     noise_second_order: Float[Array, ""]
     noise_third_order: Float[Array, ""]
+
+    def stored(self, center: int) -> Int[np.ndarray, " count"]:
+        """The stored neighbors of `center`: the first `counts[center]` slots of its
+        row, as a NumPy array.
+
+        It reads the table's arrays whether they are JAX or NumPy arrays. A caller that
+        reads many rows converts the table once, `jax.tree.map(numpy.asarray, table)`,
+        since indexing a JAX array costs a dispatch per call.
+        """
+        return np.asarray(self.indices[center, : int(self.counts[center])])

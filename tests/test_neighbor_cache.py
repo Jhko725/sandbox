@@ -175,6 +175,7 @@ def changed_settings() -> dict[str, SelectionSettings]:
         "outer_fraction": replace(_SETTINGS, outer_fraction=0.06),
         "max_neighbors": replace(_SETTINGS, max_neighbors=63),
         "theiler_window": replace(_SETTINGS, theiler_window=11),
+        "radius_bins": replace(_SETTINGS, radius_bins=512),
     }
     # One metric is implemented, so the constructor rejects any other; the key must
     # still read the field, so the value is set past the check.
@@ -195,7 +196,9 @@ def test_every_field_changes_the_key(view: DatasetView, monkeypatch: Any):
         assert cache_key(changed, _SETTINGS) != reference, name
     for name, changed in settings.items():
         assert cache_key(view, changed) != reference, name
-    monkeypatch.setattr(cache.selection, "SELECTOR_VERSION", 2)
+    monkeypatch.setattr(
+        cache.selection, "SELECTOR_VERSION", cache.selection.SELECTOR_VERSION + 1
+    )
     assert cache_key(view, _SETTINGS) != reference
 
 

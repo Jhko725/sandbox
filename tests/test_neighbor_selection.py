@@ -46,11 +46,6 @@ _FINE_AGREEMENT = 0.05
 _SINE_NOISE = 0.01
 
 
-def relative_spread(estimates: NoiseLevel) -> float:
-    """The difference of the two estimates relative to the third-order one."""
-    return abs(estimates.second_order - estimates.third_order) / estimates.third_order
-
-
 @given(
     intercepts=st.lists(st.integers(-100, 100), min_size=6, max_size=6),
     slopes=st.lists(st.integers(-100, 100), min_size=6, max_size=6),
@@ -97,14 +92,14 @@ def noisy_sine(
 def test_noise_orders_disagree_on_a_coarse_sine(seed: int):
     """At 8 points per period the sine dominates both differences, unequally."""
     estimates = estimate_noise_level(noisy_sine(seed, 8))
-    assert relative_spread(estimates) > _COARSE_DIFFERENCE
+    assert estimates.relative_spread() > _COARSE_DIFFERENCE
 
 
 @given(seed=_SEEDS)
 def test_noise_orders_agree_on_a_fine_sine(seed: int):
     """At 100 points per period the noise dominates both differences."""
     estimates = estimate_noise_level(noisy_sine(seed, 100))
-    assert relative_spread(estimates) < _FINE_AGREEMENT
+    assert estimates.relative_spread() < _FINE_AGREEMENT
 
 
 @pytest.mark.parametrize(
@@ -114,6 +109,13 @@ def test_settings_reject_unknown_values(strategy: str, metric: str):
     """An unknown strategy or metric raises at construction."""
     with pytest.raises(ValueError, match="Unknown"):
         SelectionSettings(strategy=strategy, metric=metric)
+
+
+@pytest.mark.parametrize("radius_bins", [0, 1])
+def test_settings_reject_fewer_than_two_bins(radius_bins: int):
+    """A bin count below 2 raises at construction."""
+    with pytest.raises(ValueError, match="radius_bins"):
+        SelectionSettings(strategy="nearest", radius_bins=radius_bins)
 
 
 # The Theiler window of the tests, shorter than the default: about half of the pairs 5
@@ -157,18 +159,20 @@ def oracle_rows(
     return rows
 
 
-def stored(table: NeighborTable, center: int) -> Int[np.ndarray, " count"]:
-    """The valid slots of a center's row."""
-    return np.asarray(table.indices[center, : int(table.counts[center])])
+def as_numpy(table: NeighborTable) -> NeighborTable:
+    """The table with NumPy leaves, so that `NeighborTable.stored` on each of thousands
+    of centers slices NumPy arrays and does not dispatch to JAX once per call."""
+    return jax.tree.map(np.asarray, table)
 
 
 @pytest.fixture(scope="module")
 def nearest_large(lorenz: Float[np.ndarray, "trajectories time dim"]) -> NeighborTable:
-    """The table of `"nearest"` with more slots than any row needs."""
+    """The table of `"nearest"` with more slots than any row needs, with NumPy
+    leaves."""
     settings = SelectionSettings(
         strategy="nearest", max_neighbors=_LARGE, theiler_window=_THEILER
     )
-    return build_neighbor_table(lorenz, settings, key=jax.random.key(0))
+    return as_numpy(build_neighbor_table(lorenz, settings, key=jax.random.key(0)))
 
 
 @pytest.fixture(scope="module")
@@ -187,9 +191,11 @@ def search_at_radii_of(
     strategy: str,
     max_neighbors: int,
     seed: int,
+    chunk_size: int = 256,
 ) -> NeighborTable:
-    """The table of `u` at the radii and noise estimates of `reference`."""
-    return search_neighbors(
+    """The table of `u` at the radii and noise estimates of `reference`, with NumPy
+    leaves."""
+    table = search_neighbors(
         u,
         SelectionSettings(
             strategy=strategy, max_neighbors=max_neighbors, theiler_window=_THEILER
@@ -200,7 +206,9 @@ def search_at_radii_of(
             float(reference.noise_second_order), float(reference.noise_third_order)
         ),
         key=jax.random.key(seed),
+        chunk_size=chunk_size,
     )
+    return as_numpy(table)
 
 
 def test_radii_follow_their_definitions(
@@ -219,7 +227,9 @@ def test_radii_follow_their_definitions(
     largest = 2 * np.max(np.linalg.norm(points - points.mean(0), axis=1))
     resolution = 2 * (largest - inner_radius) / 1024**2
     outer_radius = float(nearest_large.outer_radius)
-    assert outer_radius == find_outer_radius(lorenz, inner_radius, 0.05)
+    assert outer_radius == find_outer_radius(
+        lorenz, inner_radius, 0.05, radius_bins=1024
+    )
 
     def mean_annulus_size(radius: float) -> float:
         within = tree.query_ball_point(points, radius, return_length=True)
@@ -242,8 +252,8 @@ def test_nearest_table_equals_the_kd_tree(
     small = search_at_radii_of(lorenz, nearest_large, "nearest", _SMALL, seed=0)
     assert any(len(row) > _SMALL for row in oracle)
     for center, row in enumerate(oracle):
-        np.testing.assert_array_equal(stored(nearest_large, center), row)
-        np.testing.assert_array_equal(stored(small, center), row[:_SMALL])
+        np.testing.assert_array_equal(nearest_large.stored(center), row)
+        np.testing.assert_array_equal(small.stored(center), row[:_SMALL])
 
 
 def test_annulus_table_equals_the_kd_tree(
@@ -258,8 +268,8 @@ def test_annulus_table_equals_the_kd_tree(
     small = search_at_radii_of(lorenz, nearest_large, "annulus", _SMALL, seed=0)
     other_key = search_at_radii_of(lorenz, nearest_large, "annulus", _SMALL, seed=1)
     for center, row in enumerate(oracle):
-        np.testing.assert_array_equal(np.sort(stored(large, center)), np.sort(row))
-        subset = stored(small, center)
+        np.testing.assert_array_equal(np.sort(large.stored(center)), np.sort(row))
+        subset = small.stored(center)
         assert len(np.unique(subset)) == min(len(row), _SMALL)
         assert np.isin(subset, row).all()
     assert not np.array_equal(np.asarray(small.indices), np.asarray(other_key.indices))
@@ -277,7 +287,7 @@ def test_stored_neighbors_lie_in_the_allowed_range(
     points = lorenz.reshape(-1, 3)
     time_length = lorenz.shape[1]
     for center in range(points.shape[0]):
-        neighbors = stored(table, center)
+        neighbors = table.stored(center)
         distances = np.linalg.norm(points[neighbors] - points[center], axis=1)
         same_trajectory = neighbors // time_length == center // time_length
         assert not (same_trajectory & (np.abs(neighbors - center) <= _THEILER)).any()
@@ -295,7 +305,7 @@ def test_nearest_leaves_out_only_farther_points(
     table = search_at_radii_of(lorenz, nearest_large, "nearest", _SMALL, seed=0)
     points = lorenz.reshape(-1, 3)
     for center, row in enumerate(oracle):
-        neighbors = stored(table, center)
+        neighbors = table.stored(center)
         left_out = np.setdiff1d(row, neighbors)
         if len(neighbors) == 0 or len(left_out) == 0:
             continue
@@ -323,3 +333,41 @@ def test_counts_are_the_valid_slots(
     np.testing.assert_array_equal(holds_center, np.arange(_SMALL) >= counts[:, None])
     allowed = np.array([len(row) for row in oracle])
     np.testing.assert_array_equal(counts, np.minimum(allowed, _SMALL))
+
+
+# A chunk size that divides the fixture's 4000 centers, against the default of 256,
+# which leaves 160 centers over.
+_DIVIDING_CHUNK = 500
+
+
+def test_outer_radius_does_not_depend_on_the_chunk_size(
+    lorenz: Float[np.ndarray, "trajectories time dim"], nearest_large: NeighborTable
+):
+    """The outer radius at a chunk size that divides the number of centers equals the
+    one at the default chunk size, which does not."""
+    outer_radius = find_outer_radius(
+        lorenz,
+        float(nearest_large.inner_radius),
+        0.05,
+        radius_bins=1024,
+        chunk_size=_DIVIDING_CHUNK,
+    )
+    assert outer_radius == float(nearest_large.outer_radius)
+
+
+@pytest.mark.parametrize("strategy", ["annulus", "nearest"])
+def test_table_does_not_depend_on_the_chunk_size(
+    lorenz: Float[np.ndarray, "trajectories time dim"],
+    nearest_large: NeighborTable,
+    strategy: str,
+):
+    """A chunk size that divides the number of centers and one that does not give
+    equal tables."""
+    tables = [
+        search_at_radii_of(
+            lorenz, nearest_large, strategy, _SMALL, seed=0, chunk_size=chunk_size
+        )
+        for chunk_size in (256, _DIVIDING_CHUNK)
+    ]
+    for leaf, other in zip(*map(jax.tree.leaves, tables), strict=True):
+        np.testing.assert_array_equal(leaf, other)

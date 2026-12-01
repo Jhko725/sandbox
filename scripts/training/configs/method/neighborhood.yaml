@@ -41,5 +41,6 @@ selection:
   max_neighbors: 256
   theiler_window: 50
   metric: full_state
+  radius_bins: 1024
 
 subsavedir: ${.name}/num_neighbors=${.loader_partial.num_neighbors}_weight=${.loss_fn.default_weights.neighborhood}

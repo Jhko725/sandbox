@@ -5,9 +5,10 @@ of it, finds the outer radius at which the annulus holds a set fraction of the p
 on average, and stores the neighbors of every center. `search_neighbors` is the last
 step alone, for a split that takes its radii from another table.
 
-Distances are computed by brute force in JAX, between a chunk of centers and every
-point of the training set, so memory grows with the chunk times the number of points
-and never with the square of the number of points.
+Distances are computed by brute force in JAX, from each center to every point of the
+training set. The centers are processed `chunk_size` at a time, so memory grows with
+the chunk size times the number of points and never with the square of the number of
+points. The chunk size is batching only: the table does not depend on it.
 """
 
 from dataclasses import dataclass
@@ -17,26 +18,18 @@ from typing import cast
 import jax
 import jax.numpy as jnp
 import numpy as np
-from jaxtyping import Array, Bool, Float, Int, PRNGKeyArray
+from jaxtyping import Array, Float, Int, PRNGKeyArray
 
 from .noise import estimate_noise_level, NoiseLevel
 from .table import NeighborTable
 
 
-SELECTOR_VERSION = 1
+SELECTOR_VERSION = 2
 """The version of the selection algorithm, which a cache key of a neighbor table reads.
 It changes whenever a table built from the same data and settings would change."""
 
 _STRATEGIES = ("annulus", "nearest")
 _METRICS = ("full_state",)
-
-# The number of centers whose distances to every point are held at once. At 50,000
-# points a chunk holds a few arrays of 256 x 50,000 float64, about 100 MB each.
-_CENTER_CHUNK = 256
-
-# The bins of each of the two histogram passes of `find_outer_radius`. Two passes
-# resolve the outer radius to the largest pairwise distance divided by 1024**2.
-_HISTOGRAM_BINS = 1024
 
 
 @dataclass(frozen=True)
@@ -56,6 +49,10 @@ class SelectionSettings:
         trajectory at most this many steps away is not a neighbor.
     - `metric`: the distance between points; `"full_state"` is the Euclidean distance
         between full states, and the only one implemented.
+    - `radius_bins`: the bins of each of the two histogram passes of
+        `find_outer_radius`, at least 2. The two passes resolve the outer
+        radius to the span of the first pass divided by `radius_bins**2`, so the bin
+        count changes the outer radius and the table.
     """
 
     strategy: str
@@ -64,6 +61,7 @@ class SelectionSettings:
     max_neighbors: int = 256
     theiler_window: int = 50
     metric: str = "full_state"
+    radius_bins: int = 1024
 
     def __post_init__(self):
         if self.strategy not in _STRATEGIES:
@@ -83,6 +81,8 @@ class SelectionSettings:
                 "max_neighbors must be positive and theiler_window non-negative, got "
                 f"{self.max_neighbors} and {self.theiler_window}."
             )
+        if self.radius_bins < 2:
+            raise ValueError(f"radius_bins must be at least 2, got {self.radius_bins}.")
 
 
 def _require_x64():
@@ -92,74 +92,71 @@ def _require_x64():
 
 
 def _squared_distances(
-    center_indices: Int[Array, " chunk"], points: Float[Array, "points dim"]
-) -> Float[Array, "chunk points"]:
-    """The squared Euclidean distances from each center of a chunk to every point,
-    exactly zero from a center to itself."""
-    centers = points[center_indices]
-    squared = (
-        jnp.sum(centers**2, axis=1, keepdims=True)
-        + jnp.sum(points**2, axis=1)
-        - 2 * centers @ points.T
-    )
-    is_self = center_indices[:, None] == jnp.arange(points.shape[0])
+    center: Int[Array, ""], points: Float[Array, "points dim"]
+) -> Float[Array, " points"]:
+    """The squared Euclidean distances from one center to every point, exactly zero
+    from the center to itself."""
+    point = points[center]
+    squared = jnp.sum(point**2) + jnp.sum(points**2, axis=1) - 2 * point @ points.T
+    is_self = center == jnp.arange(points.shape[0])
     return jnp.where(is_self, 0.0, jnp.maximum(squared, 0.0))
 
 
-@partial(jax.jit, static_argnames="bins")
-def _histogram_chunk(
-    center_indices: Int[Array, " chunk"],
-    center_is_real: Bool[Array, " chunk"],
+def _center_histogram(
+    center: Int[Array, ""],
+    points: Float[Array, "points dim"],
+    low: Float[Array, ""],
+    width: Float[Array, ""],
+    bins: int,
+) -> Int[Array, " bins"]:
+    """The number of points whose distance from one center lies in each bin
+    `(low + k width, low + (k + 1) width]`."""
+    distances = jnp.sqrt(_squared_distances(center, points))
+    in_range = (distances > low) & (distances <= low + bins * width)
+    bin_index = jnp.clip(jnp.ceil((distances - low) / width) - 1, 0, bins - 1)
+    return (
+        jnp.zeros(bins, dtype=jnp.int64)
+        .at[bin_index.astype(jnp.int64)]
+        .add(in_range.astype(jnp.int64))
+    )
+
+
+@partial(jax.jit, static_argnames=("bins", "chunk_size"))
+def _histogram(
     points: Float[Array, "points dim"],
     low: Float[Array, ""],
     width: Float[Array, ""],
     *,
     bins: int,
+    chunk_size: int,
 ) -> Int[Array, " bins"]:
-    """The number of pairs of a chunk of centers and every point whose distance lies
-    in each bin `(low + k width, low + (k + 1) width]`. Padding centers count
-    nothing."""
-    distances = jnp.sqrt(_squared_distances(center_indices, points))
-    in_range = (distances > low) & (distances <= low + bins * width)
-    in_range = in_range & center_is_real[:, None]
-    bin_index = jnp.clip(jnp.ceil((distances - low) / width) - 1, 0, bins - 1)
-    return (
-        jnp.zeros(bins, dtype=jnp.int64)
-        .at[bin_index.astype(jnp.int64).ravel()]
-        .add(in_range.ravel().astype(jnp.int64))
+    """The histogram of `_center_histogram` summed over every center of the training
+    set: a `vmap` over the centers of a chunk, a `scan` over the chunks that carries
+    the histogram, and one more `vmap` over the centers left over when `chunk_size`
+    does not divide their number."""
+
+    def chunk_histogram(centers: Int[Array, " chunk"]) -> Int[Array, " bins"]:
+        per_center = jax.vmap(
+            lambda center: _center_histogram(center, points, low, width, bins)
+        )(centers)
+        return jnp.sum(per_center, axis=0)
+
+    def add_chunk(
+        histogram: Int[Array, " bins"], centers: Int[Array, " chunk"]
+    ) -> tuple[Int[Array, " bins"], None]:
+        return histogram + chunk_histogram(centers), None
+
+    num_points = points.shape[0]
+    num_full = num_points // chunk_size * chunk_size
+    centers = jnp.arange(num_points)
+    histogram, _ = jax.lax.scan(
+        add_chunk,
+        jnp.zeros(bins, dtype=jnp.int64),
+        centers[:num_full].reshape(-1, chunk_size),
     )
-
-
-def _padded_chunks(num_points: int) -> list[tuple[Int[Array, " chunk"], int]]:
-    """The center indices in chunks of `_CENTER_CHUNK`, the last one padded with
-    center 0, each with its number of real centers."""
-    chunks = []
-    for start in range(0, num_points, _CENTER_CHUNK):
-        stop = min(start + _CENTER_CHUNK, num_points)
-        indices = np.zeros(_CENTER_CHUNK, dtype=np.int64)
-        indices[: stop - start] = np.arange(start, stop)
-        chunks.append((jnp.asarray(indices), stop - start))
-    return chunks
-
-
-def _histogram(
-    points: Float[Array, "points dim"], low: float, width: float
-) -> Int[np.ndarray, " bins"]:
-    """The histogram of `_histogram_chunk` over every center of the training set."""
-    counts = np.zeros(_HISTOGRAM_BINS, dtype=np.int64)
-    for center_indices, num_real in _padded_chunks(points.shape[0]):
-        center_is_real = jnp.arange(_CENTER_CHUNK) < num_real
-        counts += np.asarray(
-            _histogram_chunk(
-                center_indices,
-                center_is_real,
-                points,
-                jnp.asarray(low),
-                jnp.asarray(width),
-                bins=_HISTOGRAM_BINS,
-            )
-        )
-    return counts
+    if num_full < num_points:
+        histogram = histogram + chunk_histogram(centers[num_full:])
+    return histogram
 
 
 @dataclass(frozen=True)
@@ -178,11 +175,21 @@ def _locate_target(
     width: float,
     pairs_below_low: int,
     target_pairs: float,
+    *,
+    bins: int,
+    chunk_size: int,
 ) -> _Crossing:
-    """The bin of the histogram from `low` in steps of `width` in which the number of
-    pairs above the inner radius reaches `target_pairs`, given the `pairs_below_low`
-    pairs between the inner radius and `low`."""
-    cumulative = pairs_below_low + np.cumsum(_histogram(points, low, width))
+    """The bin of the histogram of `bins` bins from `low` in steps of `width` in which
+    the number of pairs above the inner radius reaches `target_pairs`, given the
+    `pairs_below_low` pairs between the inner radius and `low`."""
+    histogram = _histogram(
+        points,
+        jnp.asarray(low),
+        jnp.asarray(width),
+        bins=bins,
+        chunk_size=chunk_size,
+    )
+    cumulative = pairs_below_low + np.cumsum(np.asarray(histogram))
     if cumulative[-1] < target_pairs:
         raise ValueError(
             f"The annulus never holds {target_pairs} pairs: the inner radius is too "
@@ -199,6 +206,9 @@ def find_outer_radius(
     u: Float[np.ndarray, "trajectories time dim"],
     inner_radius: float,
     outer_fraction: float,
+    *,
+    radius_bins: int,
+    chunk_size: int = 256,
 ) -> float:
     """The outer radius at which the annulus holds `outer_fraction` of the points on
     average.
@@ -215,13 +225,17 @@ def find_outer_radius(
     refines the bin in which the target falls. The radius is then interpolated
     linearly in that bin, as `find_r_max` interpolates between its sweep radii, so it
     lies within one bin of the second pass, the span of the first pass divided by
-    1024**2, of the exact step.
+    `radius_bins**2`, of the exact step.
 
     **Arguments:**
 
     - `u`: the training set.
     - `inner_radius`: the inner radius of the annulus.
     - `outer_fraction`: the fraction of the points, in `(0, 1)`.
+    - `radius_bins`: the bins of each histogram pass, `SelectionSettings.radius_bins`.
+    - `chunk_size`: the number of centers whose distances to every point are held at
+        once. It sets the memory and not the radius: at 50,000 points a chunk of 256
+        holds a few arrays of 256 x 50,000 float64, about 100 MB each.
 
     **Returns:**
 
@@ -240,20 +254,35 @@ def find_outer_radius(
             f"The inner radius {inner_radius} exceeds every distance between points."
         )
     # The factor keeps the largest distance inside the last bin despite rounding.
-    width = (largest - inner_radius) * (1 + 1e-9) / _HISTOGRAM_BINS
-    coarse = _locate_target(points, inner_radius, width, 0, target_pairs)
+    width = (largest - inner_radius) * (1 + 1e-9) / radius_bins
+    coarse = _locate_target(
+        points,
+        inner_radius,
+        width,
+        0,
+        target_pairs,
+        bins=radius_bins,
+        chunk_size=chunk_size,
+    )
     low = inner_radius + coarse.bin * width
-    width = width / _HISTOGRAM_BINS
-    fine = _locate_target(points, low, width, coarse.pairs_below, target_pairs)
+    width = width / radius_bins
+    fine = _locate_target(
+        points,
+        low,
+        width,
+        coarse.pairs_below,
+        target_pairs,
+        bins=radius_bins,
+        chunk_size=chunk_size,
+    )
     fraction_of_bin = (target_pairs - fine.pairs_below) / (
         fine.pairs_at - fine.pairs_below
     )
     return low + (fine.bin + fraction_of_bin) * width
 
 
-@partial(jax.jit, static_argnames=("strategy", "max_neighbors"))
-def _select_chunk(
-    center_indices: Int[Array, " chunk"],
+def _select_center(
+    center: Int[Array, ""],
     points: Float[Array, "points dim"],
     time_length: Int[Array, ""],
     inner_radius: Float[Array, ""],
@@ -263,8 +292,8 @@ def _select_chunk(
     *,
     strategy: str,
     max_neighbors: int,
-) -> tuple[Int[Array, "chunk max_neighbors"], Int[Array, " chunk"]]:
-    """The rows of the neighbor table for a chunk of centers, and their counts.
+) -> tuple[Int[Array, " max_neighbors"], Int[Array, ""]]:
+    """The row of the neighbor table of one center, and its count.
 
     A point is allowed when its distance from the center lies in
     `[inner_radius, outer_radius]` and it is not of the center's trajectory within
@@ -273,12 +302,10 @@ def _select_chunk(
     center's index for `"annulus"`. A row holds the allowed points of the
     `max_neighbors` highest scores, and the center itself in the slots left over.
     """
-    squared = _squared_distances(center_indices, points)
+    squared = _squared_distances(center, points)
     point_indices = jnp.arange(points.shape[0])
-    same_trajectory = (
-        center_indices[:, None] // time_length == point_indices // time_length
-    )
-    steps_apart = jnp.abs(center_indices[:, None] - point_indices)
+    same_trajectory = center // time_length == point_indices // time_length
+    steps_apart = jnp.abs(center - point_indices)
     allowed = (
         (squared >= inner_radius**2)
         & (squared <= outer_radius**2)
@@ -287,16 +314,41 @@ def _select_chunk(
     if strategy == "nearest":
         scores = -squared
     else:
-        scores = jax.vmap(
-            lambda center: jax.random.uniform(
-                jax.random.fold_in(key, center), (points.shape[0],)
-            )
-        )(center_indices)
+        scores = jax.random.uniform(jax.random.fold_in(key, center), (points.shape[0],))
     scores = jnp.where(allowed, scores, -jnp.inf)
     best_scores, best_points = jax.lax.top_k(scores, max_neighbors)
     is_neighbor = best_scores > -jnp.inf
-    indices = jnp.where(is_neighbor, best_points, center_indices[:, None])
-    return indices, jnp.sum(is_neighbor, axis=1)
+    indices = jnp.where(is_neighbor, best_points, center)
+    return indices, jnp.sum(is_neighbor)
+
+
+@partial(jax.jit, static_argnames=("strategy", "max_neighbors", "chunk_size"))
+def _select_rows(
+    points: Float[Array, "points dim"],
+    time_length: Int[Array, ""],
+    inner_radius: Float[Array, ""],
+    outer_radius: Float[Array, ""],
+    theiler_window: Int[Array, ""],
+    key: PRNGKeyArray,
+    *,
+    strategy: str,
+    max_neighbors: int,
+    chunk_size: int,
+) -> tuple[Int[Array, "points max_neighbors"], Int[Array, " points"]]:
+    """The rows of `_select_center` for every center, `chunk_size` centers at a
+    time."""
+    select = partial(
+        _select_center,
+        points=points,
+        time_length=time_length,
+        inner_radius=inner_radius,
+        outer_radius=outer_radius,
+        theiler_window=theiler_window,
+        key=key,
+        strategy=strategy,
+        max_neighbors=max_neighbors,
+    )
+    return jax.lax.map(select, jnp.arange(points.shape[0]), batch_size=chunk_size)
 
 
 def search_neighbors(
@@ -307,6 +359,7 @@ def search_neighbors(
     outer_radius: float,
     noise: NoiseLevel,
     key: PRNGKeyArray,
+    chunk_size: int = 256,
 ) -> NeighborTable:
     """Select the neighbors of every point of `u` with given radii.
 
@@ -326,6 +379,8 @@ def search_neighbors(
     - `outer_radius`: the outer radius of the annulus.
     - `noise`: the noise estimates that the radii came from, recorded in the table.
     - `key`: the key of the random subset of `"annulus"`; `"nearest"` does not read it.
+    - `chunk_size`: the number of centers whose distances to every point are held at
+        once; the table does not depend on it.
 
     **Returns:**
 
@@ -339,27 +394,23 @@ def search_neighbors(
             f"max_neighbors {settings.max_neighbors} exceeds the "
             f"{points.shape[0]} points of the training set."
         )
-    rows, counts = [], []
-    for center_indices, num_real in _padded_chunks(points.shape[0]):
-        chunk_rows, chunk_counts = _select_chunk(
-            center_indices,
-            points,
-            jnp.asarray(time_length),
-            jnp.asarray(inner_radius, dtype=jnp.float64),
-            jnp.asarray(outer_radius, dtype=jnp.float64),
-            jnp.asarray(settings.theiler_window),
-            key,
-            strategy=settings.strategy,
-            max_neighbors=settings.max_neighbors,
-        )
-        rows.append(chunk_rows[:num_real])
-        counts.append(chunk_counts[:num_real])
+    rows, counts = _select_rows(
+        points,
+        jnp.asarray(time_length),
+        jnp.asarray(inner_radius, dtype=jnp.float64),
+        jnp.asarray(outer_radius, dtype=jnp.float64),
+        jnp.asarray(settings.theiler_window),
+        key,
+        strategy=settings.strategy,
+        max_neighbors=settings.max_neighbors,
+        chunk_size=chunk_size,
+    )
     # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
     return cast(
         NeighborTable,
         NeighborTable(
-            indices=jnp.concatenate(rows).astype(jnp.int32),
-            counts=jnp.concatenate(counts).astype(jnp.int32),
+            indices=rows.astype(jnp.int32),
+            counts=counts.astype(jnp.int32),
             inner_radius=jnp.asarray(inner_radius, dtype=jnp.float64),
             outer_radius=jnp.asarray(outer_radius, dtype=jnp.float64),
             noise_second_order=jnp.asarray(noise.second_order, dtype=jnp.float64),
@@ -373,19 +424,22 @@ def build_neighbor_table(
     settings: SelectionSettings,
     *,
     key: PRNGKeyArray,
+    chunk_size: int = 256,
 ) -> NeighborTable:
     """Build the neighbor table of a training set.
 
     The inner radius is `settings.inner_multiplier` times the second-order noise
     estimate of `estimate_noise_level`. The outer radius is the radius of
-    `find_outer_radius` at `settings.outer_fraction`. `search_neighbors` then fills
-    the table.
+    `find_outer_radius` at `settings.outer_fraction` and `settings.radius_bins`.
+    `search_neighbors` then fills the table.
 
     **Arguments:**
 
     - `u`: the noisy, standardized training set.
     - `settings`: the selection settings.
     - `key`: the key of the random subset of `"annulus"`.
+    - `chunk_size`: the number of centers whose distances to every point are held at
+        once; the table does not depend on it.
 
     **Returns:**
 
@@ -393,7 +447,13 @@ def build_neighbor_table(
     """
     noise = estimate_noise_level(u)
     inner_radius = settings.inner_multiplier * noise.second_order
-    outer_radius = find_outer_radius(u, inner_radius, settings.outer_fraction)
+    outer_radius = find_outer_radius(
+        u,
+        inner_radius,
+        settings.outer_fraction,
+        radius_bins=settings.radius_bins,
+        chunk_size=chunk_size,
+    )
     return search_neighbors(
         u,
         settings,
@@ -401,4 +461,5 @@ def build_neighbor_table(
         outer_radius=outer_radius,
         noise=noise,
         key=key,
+        chunk_size=chunk_size,
     )
