@@ -78,7 +78,7 @@ DEFAULT_DIR = Path("docs/changes")
 REVIEW_HEADING = "Review notes"
 BASE_REF = "origin/master"
 CLAUDE_EMAIL = "noreply@anthropic.com"
-"""The author email of every commit that Claude makes."""
+"""The email that marks a commit as Claude's, as its author or in a trailer."""
 CHANGE_CELL = re.compile(r"`(?P<path>[^`]+)` — \S")
 """A *Change* cell: one backticked path, a dash, and the start of what changed."""
 ROUND_HEADING = re.compile(r"Round (?P<number>\d+): from `(?P<commit>[0-9a-f]{7,40})`")
@@ -216,16 +216,24 @@ def reviewer_cells(text: str) -> list[tuple[str, str]]:
 def review_commits(base: str, path: Path) -> list[str]:
     """The commits since `base` that review a round of `path`, oldest first.
 
-    A commit reviews a round when Claude is not its author and it changes a *Thoughts*
+    A commit reviews a round when Claude did not write it and it changes a *Thoughts*
     or *Modifications* cell. An edit by Joon elsewhere in the document reviews nothing.
+    Claude wrote a commit when its author email, or the email of a ``Co-Authored-By``
+    trailer, is `CLAUDE_EMAIL`: a session in Joon's local clone commits under his
+    identity, and only the trailer then names Claude.
     """
     log = git(
-        "log", "--reverse", "--format=%H %ae", f"{base}..HEAD", "--", path.as_posix()
+        "log",
+        "--reverse",
+        "--format=%H %ae %(trailers:key=Co-Authored-By,valueonly,separator=%x3B)",
+        f"{base}..HEAD",
+        "--",
+        path.as_posix(),
     )
     closing: list[str] = []
     for line in log.splitlines():
-        commit, email = line.split(" ", 1)
-        if email == CLAUDE_EMAIL:
+        commit, writers = line.split(" ", 1)
+        if CLAUDE_EMAIL in writers:
             continue
         before = reviewer_cells(text_at(f"{commit}^", path))
         if reviewer_cells(text_at(commit, path)) != before:

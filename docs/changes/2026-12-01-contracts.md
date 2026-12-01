@@ -542,3 +542,6 @@ changed (plan, section 7).
 | `src/neighborwatch/continuous/lorenz.py` — unit 0: the docstrings of `Lorenz63` and `Lorenz96` cite their sources. | | |
 | `src/neighborwatch/continuous/chen.py` — unit 0: the docstrings of `Chen99` and `HyperChen05` cite their sources. | | |
 | `src/neighborwatch/continuous/rossler.py` — unit 0: the docstrings of `Rossler76` and `Rossler79` cite their sources. | | |
+| `scripts/checks/check_changes.py` — repair before unit 1 of round 2: a commit with a `Co-Authored-By` trailer of Claude is not a review commit. The orchestrator's commit `9bfc452` was made under Joon's identity in his local clone, and the check read its new rows as a review. | | |
+| `tests/test_check_changes.py` — new: `review_commits` skips a commit that Claude authored or co-authored, and keeps Joon's. | | |
+| `docs/document-conventions.md` — the definition of a review commit names the trailer. | | |
