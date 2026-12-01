@@ -15,8 +15,9 @@ the directory, and a missing metric raising `KeyError`. The schedule: `Constant`
 returning its mapping at every step with no state. The evaluator: the trajectory loss
 of a zero vector field as zero on constant data and as the mean of the squared offset
 on offset data, the same trajectory loss for a loss whose own trajectory term counts
-the neighbors, two calls agreeing, and each metric weighted by the valid centers of
-each batch.
+the neighbors, two calls agreeing, each metric weighted by the valid centers of each
+batch, the trajectory loss weighted by all centers of each batch whatever their
+validity, and a term named as an evaluator metric refused.
 """
 
 import io
@@ -474,3 +475,44 @@ def test_metrics_are_means_weighted_by_the_valid_centers():
     metrics = Evaluator(trajectory_loss(), batches)(zero_model())
     for name in ("val/trajectory_loss", "val/trajectory", "val/loss"):
         np.testing.assert_allclose(metrics[name], expected, rtol=TOL["trajectory_term"])
+
+
+def with_valid(batch: Batch, valid: list[bool]) -> Batch:
+    """`batch` with the validity of its centers set to `valid`."""
+    return eqx.tree_at(lambda batch_: batch_.valid, batch, jnp.asarray(valid))
+
+
+@pytest.mark.parametrize(
+    "valid", [([True, False, False], [False]), ([False, True, True], [True])]
+)
+def test_trajectory_loss_counts_every_center_whatever_its_validity(valid):
+    """With a batch of 3 centers offset by `a` and one of 1 center offset by `b`,
+    `val/trajectory_loss` is the mean squared error over all four segments,
+    ``(3 mean(a**2) + mean(b**2)) / 4``, for either pattern of valid centers."""
+    rng = np.random.default_rng(10)
+    batches = [
+        with_valid(
+            offset_batch(rng.normal(size=(3, 2)), np.asarray([1.0, 0.0])), valid[0]
+        ),
+        with_valid(
+            offset_batch(rng.normal(size=(1, 2)), np.asarray([0.0, 3.0])), valid[1]
+        ),
+    ]
+    expected = (3 * (1.0**2 + 0.0**2) / 2 + (0.0**2 + 3.0**2) / 2) / 4
+    metrics = Evaluator(trajectory_loss(), batches)(zero_model())
+    np.testing.assert_allclose(
+        metrics["val/trajectory_loss"], expected, rtol=TOL["trajectory_term"]
+    )
+
+
+def test_a_term_named_as_an_evaluator_metric_raises():
+    """A loss with a term named ``trajectory_loss`` is refused at construction."""
+    # ty reads an equinox constructor as returning `Module`; type-level only.
+    loss = cast(
+        Loss,
+        Loss(
+            {"trajectory_loss": TrajectoryTerm()}, {"trajectory_loss": 1.0}, None, None
+        ),
+    )
+    with pytest.raises(ValueError, match="trajectory_loss"):
+        Evaluator(loss, [])
