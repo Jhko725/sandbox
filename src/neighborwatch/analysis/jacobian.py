@@ -27,7 +27,7 @@ def one_step_jacobian(
     t: Float[Array, " batch"],
     u: Float[Array, "batch dim"],
     dt: float,
-    config: SolverConfig = SolverConfig(atol=1e-7, rtol=1e-7),
+    config: SolverConfig,
 ) -> Float[Array, "batch dim dim"]:
     @eqx.filter_jacrev
     def _step_jacobian(

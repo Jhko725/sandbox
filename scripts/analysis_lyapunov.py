@@ -5,6 +5,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 from neighborwatch.analysis.lyapunov import calculate_lyapunov
+from neighborwatch.continuous import SolverConfig
 from neighborwatch.data.dataset import TimeSeriesDataset
 from neighborwatch.data.view import DatasetView
 from neighborwatch.misc import load_experiment
@@ -52,7 +53,10 @@ def main(cfg: DictConfig) -> None:
         cfg.noise_std_relative,
         cfg.data.checkpointpath,
     )
-    lyapunovs = calculate_lyapunov(model, t, u0, batch_size=5000)
+    # The tolerances of scripts/data_generation/configs/system, so that the spectrum
+    # of the model is computed at the settings of the stored spectrum of the system.
+    solver_config = SolverConfig(rtol=1e-8, atol=1e-10, max_steps=None)
+    lyapunovs = calculate_lyapunov(model, t, u0, solver_config, batch_size=5000)
 
     savedir = Path(cfg.savedir)
     savedir.mkdir(parents=True, exist_ok=True)

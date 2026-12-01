@@ -49,8 +49,8 @@ def generate_datasets(
     - `ode`: the vector field.
     - `num_trajectories`: the number of trajectories of each split, by split name.
     - `key`: the seed of the key that draws the initial states.
-    - `solver_config`: the solver settings of the burn-in, the period estimation and
-        the trajectories. `calculate_lyapunov` uses its own.
+    - `solver_config`: the solver settings of the burn-in, the period estimation, the
+        trajectories and the Lyapunov spectrum.
     - `init_mean`, `init_std`: the mean and the standard deviation of the initial
         states before the burn-in.
     - `burnin_time`: the time each initial state is run before it is used.
@@ -103,7 +103,9 @@ def generate_datasets(
     datasets = {}
     for split, u0 in u0s.items():
         u_data = solve_ode_batch(ode, t_data, u0, solver_config, batch_size=batch_size)
-        lyapunovs = calculate_lyapunov(ode, t_lyapunov, u0, batch_size)
+        lyapunovs = calculate_lyapunov(
+            ode, t_lyapunov, u0, solver_config, batch_size=batch_size
+        )
         datasets[split] = TimeSeriesDataset(
             t=np.tile(np.asarray(t_data), (u0.shape[0], 1)),
             u=np.asarray(u_data),

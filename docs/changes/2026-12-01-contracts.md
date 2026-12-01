@@ -845,3 +845,7 @@ Open because the work belongs elsewhere:
 | `src/neighborwatch/data/__init__.py` — the imports are sorted by ruff after the rename of `identity.py` to `view.py`. | | |
 | `tests/test_neighbor_cache.py` — the imports are sorted by ruff after the rename. | | |
 | `src/neighborwatch/data/view.py` — the content of `data/identity.py` under the name that Joon gave it in `79f5d0e`; no line of it differs. | | |
+| `src/neighborwatch/analysis/lyapunov.py` — `calculate_lyapunov(model, t, u0, config, *, batch_size)` takes a required `SolverConfig` in the position that `solve_ode_batch` gives it, and `batch_size` as a keyword; the default config of `79f5d0e` is gone, so each caller names its settings. | | |
+| `src/neighborwatch/analysis/jacobian.py` — `one_step_jacobian` takes a required `SolverConfig` in place of the default `SolverConfig(atol=1e-7, rtol=1e-7)`. Nothing in `src/`, `scripts/` or `tests/` calls it. | | |
+| `scripts/data_generation/generate_ode_data.py` — `generate_datasets` passes its `solver_config` to `calculate_lyapunov`, so the Lyapunov spectrum is solved at the tolerances of the system file with no bound on the steps, as the trajectories are. | | |
+| `scripts/analysis_lyapunov.py` — passes `SolverConfig(rtol=1e-8, atol=1e-10, max_steps=None)` to `calculate_lyapunov`, the tolerances of the five system files, in place of the function's default. | | |
