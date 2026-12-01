@@ -43,7 +43,8 @@ The strict checks apply to listed clean paths (rule R6). The list is held once, 
 [`plans/2026-11-30-conventions.md`](plans/2026-11-30-conventions.md)). The branch
 `contracts` added the modules that it wrote or rewrote: `src/neighborwatch/continuous`,
 `models`, `data`, `neighborhood` and `losses` (assumption A3 of the plan
-[`plans/2026-12-01-contracts.md`](plans/2026-12-01-contracts.md)). An entry is a
+[`plans/2026-12-01-contracts.md`](plans/2026-12-01-contracts.md)). Its second round
+added `src/neighborwatch/transforms`, which it rewrote. An entry is a
 directory or one file. The check scripts, `just check`'s `ty` call and the jaxtyping
 import hook of `tests/conftest.py` read the list with `tomllib`; ruff's per-file ignores
 in `pyproject.toml` carry a copy, because ruff cannot read it. A module joins the list
@@ -55,13 +56,16 @@ outside the list is deleted or rewritten by a later branch.
 Rules R1 to R9 come from section 5 of the plan
 [`plans/2026-11-30-conventions.md`](plans/2026-11-30-conventions.md), which renumbers
 the rules of UniversalForceReconstruction for this repository. Rules R10 to R12 and the
-present wording of R1 come from section 5 of the plan
-[`plans/2026-12-01-contracts.md`](plans/2026-12-01-contracts.md).
+wording of R1 come from section 5 of the plan
+[`plans/2026-12-01-contracts.md`](plans/2026-12-01-contracts.md). The second round of
+that branch named `continuous/variational.py` in R1 and added the last sentence of R2
+([`plans/2026-12-01-contracts-round-2.md`](plans/2026-12-01-contracts-round-2.md),
+section 5).
 
 - **R1. The method core is Joon's.** Claude writes infrastructure: packaging and
   tooling, tests, data generation and loading, evaluation and analysis scripts, figures
   from recorded results, and documents. Joon writes `neighborhood/` and `losses/` of
-  `src/neighborwatch`, and every claim of the paper. Claude reviews the method core,
+  `src/neighborwatch`, and `continuous/variational.py`, and every claim of the paper. Claude reviews the method core,
   and refactors it only after Joon has a working prototype, in a branch that Joon
   reviews file by file. A commit by Claude that touches the method core says so in the
   change document's *Design*. Conclusions in `docs/findings.md` and in experiment
@@ -69,7 +73,8 @@ present wording of R1 come from section 5 of the plan
   [`document-conventions.md`](document-conventions.md) § Unconfirmed decisions.
 - **R2. Containers.** A value that a JAX transform sees is an `eqx.Module`. A value
   that stays out of tracing is a frozen `@dataclass` holding NumPy or Python values,
-  never a `jax.Array`. A static field never holds an array.
+  never a `jax.Array`. A static field never holds an array. A frozen dataclass may hold
+  an `eqx.Module` whose leaves are NumPy arrays.
 - **R3. Nothing JAX-related runs at import or at construction.**
 - **R4. float64 throughout.** Library drivers raise when `jax_enable_x64` is off;
   notebooks and scripts enable it at the top.

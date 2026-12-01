@@ -1,7 +1,7 @@
 ---
 type: verification
 status: current
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 # Verification
@@ -11,7 +11,8 @@ against, the tolerance, the tier, and its state. A claim with no row is unverifi
 row is added when the claim is made, and it is marked green, with the commit, when the
 test passes.
 
-No numerical claim of the code has a row yet. The root suite holds
+No numerical claim of the code has a row yet; row V1 holds the place of one run that
+has not been made. The root suite holds
 `tests/test_imports.py`, which pins no number, and one numerical test,
 `tests/test_metrics_statistical.py:13`, which compares `gaussian_filter1d` with
 SciPy's and predates these conventions. The
@@ -20,3 +21,4 @@ metrics that the paper reports get their rows with the evaluation contract of
 
 | # | Claim | Test | Oracle | Tolerance | Tier | State |
 |---|---|---|---|---|---|---|
+| V1 | `train_baselines.py` trains on the regenerated stored data: 100 steps of each of the four methods run to the end, and one neighbor table is built on the GPU. The row records the outcome of each method and the time to build the table. | none: a run on Joon's machine, after he regenerates the data and before the branch `runner` starts (plan of round 2 of `contracts`, decision 10.23) | none | none | none | open: not yet run |

@@ -5,6 +5,7 @@ updated: 2026-12-01
 sources:
   - "docs/architecture.md of the branch docs-conventions at 5b78193"
   - "plans/2026-12-01-contracts.md"
+  - "plans/2026-12-01-contracts-round-2.md"
 ---
 
 # Architecture
@@ -35,35 +36,35 @@ The directories that hold modules are `continuous/`, `analysis/`, `metrics/`,
 
 ```text
 src/neighborwatch/
-├── continuous/       vector_field (AbstractVectorField, SolverConfig, solve_ode,
-│                     ode_term) · Lorenz63/96 · Rossler76/79 · Chen99 / HyperChen05 ·
-│                     TangentODE
-├── analysis/         jacobian (the one route to a Jacobian) · lyapunov ·
-│                     characteristic_time
+├── continuous/       vector_field (AbstractVectorField, ode_term) · solve
+│                     (SolverConfig, solve_ode, solve_ode_batch) · ★ variational
+│                     (VariationalEquations) · Lorenz63/96 · Rossler76/79 · Chen99 /
+│                     HyperChen05
+├── analysis/         jacobian (the one route to a Jacobian) · lyapunov (the three
+│                     estimates and calculate_lyapunov) · characteristic_time
 ├── metrics/          pointwise (MSE, RMSE, cosine, valid prediction time) ·
 │                     statistical (spectral Hellinger) · measure_distances (MMD,
 │                     Sinkhorn through ott-jax) · error
-├── transforms/       AbstractBijection, Standardize, TransformedODE
+├── transforms/       AbstractBijection, Standardization, TransformedODE
 ├── linalg.py         modified Gram-Schmidt
-├── data/             dataset (TimeSeriesDataset, Coordinates, the content hash) ·
-│                     identity (DatasetView, load_view, apply_view) · loaders (Batch,
-│                     SegmentLoader and the batching strategies) ·
-│                     utils.generate_ode_dataset
+├── data/             dataset (TimeSeriesDataset, to_hdf5, from_hdf5) · identity
+│                     (DatasetView) · loaders (Batch, SegmentLoader and the batching
+│                     strategies) · utils.generate_ode_dataset
 ├── models/           abstract (AbstractDynamicsModel, AbstractJacobianModel,
 │                     AbstractVectorFieldModel) · neuralode (NeuralODE) · build
 │                     (build_mlp, build_neural_ode)
-├── neighborhood/     ★ noise (estimate_noise_level) · selection (SelectionSettings,
-│                     find_outer_radius, search_neighbors, build_neighbor_table) ·
-│                     table (NeighborTable) · cache (cache_key, load_or_build_table,
-│                     validation_table)
+├── neighborhood/     ★ noise (estimate_noise_level) · selection (SelectionSettings
+│                     with cache_key, find_outer_radius, search_neighbors,
+│                     build_neighbor_table, load_or_build_table, validation_table) ·
+│                     table (NeighborTable with save and load)
 ├── losses/           ★ loss (Loss) · prediction (Prediction, rollout) · terms
 │                     (trajectory, neighborhood, unconditional and conditional
 │                     regularization, Jacobian matching) · discrepancies (MMD, paired
-│                     displacement) · propagation (second_order, first_order, exact)
+│                     displacement) · evolution (evolve_neighborhood)
 ├── training/         BaseTrainer · VanillaTrainer
-├── utils/            array · tree
+├── utils/            array · tree · hashing (hash_arrays)
 ├── io.py             load a model from a training checkpoint
-├── misc.py           load_experiment, calculate_lyapunov, solve_batch
+├── misc.py           load_experiment, predict_batch
 ├── custom_types.py
 └── plotting/         axes_setters, custom_types
     ├── plots/        line and band, violin, comparison, scatter
@@ -78,14 +79,15 @@ scripts/
 
 tests/       one file per contract (test_vector_field, test_models,
              test_dataset_identity, test_neighbor_selection, test_neighbor_cache,
-             test_losses), test_training_bridge (slow), test_imports,
+             test_losses), test_lyapunov, test_training_bridge and
+             test_data_generation (slow), test_check_changes, test_imports,
              test_metrics_statistical, oracles.py, helpers.py, conftest.py
 notebooks/   analysis/ · datasets/ · evaluation/ · visualization/ · prototyping/
 ```
 
 A star marks the method core, which is Joon's (rule R1 of
-[`coding-standards.md`](coding-standards.md)): `neighborhood/` and `losses/`. The
-branch `contracts` rearranged it from `neighborhood/neighborhood.py`,
+[`coding-standards.md`](coding-standards.md)): `neighborhood/`, `losses/` and
+`continuous/variational.py`. The branch `contracts` rearranged it from `neighborhood/neighborhood.py`,
 `neighborhood/radius_selection.py` and `loss_functions.py`, which it deleted.
 
 The notebooks still import the three old package names and do not run against this
@@ -93,12 +95,15 @@ tree; the tag `iclr2027-submission` keeps the state in which they ran.
 
 ## Data flow of one training run
 
-`generate_ode_data.py` integrates a system of `continuous/` and writes HDF5 with a
-content hash. `train_baselines.py` calls `load_view`, which standardizes the clean
-training set and adds noise with the noise seed, and `apply_view` for the noisy
-validation set. For a method with a `selection` block, `load_or_build_table` reads or
-builds the neighbor table of the training set, and `validation_table` builds the one of
-the validation set with the training radii. `cfg.method.loader_partial` builds a
+`generate_ode_data.py` integrates a system of `continuous/` with `solve_ode_batch`,
+builds one `TimeSeriesDataset` per split and writes each with `to_hdf5`, which stores
+the content hash. `train_baselines.py` loads the training and the validation file,
+computes a `Standardization` from the training states, and builds one `DatasetView` for
+each file with that standardization, the noise level and the noise seed. A view hands
+out the times and the noisy standardized states as arrays. For a method with a
+`selection` block, `load_or_build_table` reads or builds the neighbor table of the
+training set, and `validation_table` builds the one of the validation set with the
+training radii. `cfg.method.loader_partial` builds a
 `SegmentLoader`, which yields a `Batch` of center segments and, with a table, of
 neighbor segments. `cfg.method.loss_fn` is a `Loss`: its `rollout` makes one
 `Prediction` per batch, and its terms are weighted and summed. The script calls
@@ -110,9 +115,7 @@ notebooks under `notebooks/evaluation/`.
 
 - **[code]** `metrics/` holds two families under one name: the metrics that came from
   the former package `dynamical_systems` and `metrics/error.py` from
-  `dynamics_discovery`. Lyapunov
-  exponents are computed both in `analysis/lyapunov.py` and in
-  `misc.calculate_lyapunov`.
+  `dynamics_discovery`.
 - **[code]** `custom_types.py` exists twice, at the package root and in `plotting/`.
 - **[deduced]** The evaluation metrics are defined per notebook, so no script
   regenerates the paper's tables.

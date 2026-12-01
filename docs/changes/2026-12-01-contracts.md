@@ -1,6 +1,6 @@
 ---
 type: change
-status: in-progress
+status: landed
 updated: 2026-12-01
 sources:
   - "../plans/2026-12-01-contracts.md"
@@ -34,10 +34,30 @@ window, the stored subset of the annulus, the draws without replacement, the noi
 validation data, and the step bound of the solver. The training script ran after every
 unit, which a bridge test checks with two steps of each method.
 
-**Round 2** applies Joon's review of round 1 (`7d79038`). It is planned in
-[`2026-12-01-contracts-round-2.md`](../plans/2026-12-01-contracts-round-2.md) and is
-under way; the sections below describe round 1 until the documents unit of round 2
-rewrites them.
+**Round 2** applies Joon's review of round 1 (`7d79038`), as planned in
+[`2026-12-01-contracts-round-2.md`](../plans/2026-12-01-contracts-round-2.md). The four
+bullets above describe round 1; round 2 changed them as follows, and the four ADRs are
+amended to the present design.
+
+- **One solve route.** `SolverConfig`, `solve_ode` and `solve_ode_batch` are in
+  `continuous/solve.py`, which is the only module that calls diffrax. The variational
+  equations are one vector field, `VariationalEquations`, whose state is the pair of
+  the center and the displacements, and the losses and the Lyapunov functions solve it
+  with `solve_ode`.
+- **The dataset is the file as loaded.** `DatasetView` owns the trajectory count, the
+  standardization and the noise, and hands out arrays. The loader takes arrays. The
+  generation script builds `TimeSeriesDataset` objects and saves them with `to_hdf5`.
+- **Neighbor selection** has no module constant and no padding of its own, a table
+  saves and loads itself, and the cache key reads the PRNG key under the strategy
+  `annulus`.
+- **The loss interface is smaller.** `evolve_neighborhood` dispatches on a method name,
+  `AbstractTerm` carries the defaults of a term, and `JacobianMatchingTerm` takes the
+  true system.
+
+Round 2 changed no value that a loss computes and no neighbor table at the default
+settings (*Tests*). It did change every cache key of a neighbor table, and a stored
+file without a content hash no longer loads, so the stored data must be regenerated
+before `train_baselines.py` runs on them (*Open issues*).
 
 ## Design
 
@@ -319,6 +339,137 @@ of each neighbor.
 reverse order of the units. A checkpoint written before the branch does not load after
 it, and a cache written by the old loader is not read.
 
+**Round 2.** The paragraphs from here to *Bugs fixed* are about round 2. It is planned in
+[`2026-12-01-contracts-round-2.md`](../plans/2026-12-01-contracts-round-2.md), whose
+section 10 lists Joon's decisions of 2026-12-01. Decisions 10.1, 10.3 to 10.7, 10.9,
+10.11, 10.12, 10.15 to 10.18 and 10.21 amend ADR-0002 to ADR-0005. The paragraphs below
+record the rest, the edits of the method core, and what the units decided on their own.
+
+**Claude's commits in a local clone.** The session ran in Joon's local clone, where the
+git identity is his. Its first commit, `9bfc452`, was therefore authored under his name,
+and `check-changes` read the rows that it added to Round 2 as a review by Joon. Joon
+chose on 2026-12-01 to repair the check and not the history: `review_commits` now also
+takes a `Co-Authored-By` trailer with Claude's email as the mark of a commit that Claude
+wrote (`104f27b`), and every later commit of the round is authored as
+`Claude <noreply@anthropic.com>` with `--author`. Rejected: retitling the round as
+starting from `9bfc452`, which would record that commit as his review.
+
+**The method core (R1).** Four units and one follow-up commit by Claude touch it.
+
+- **Unit 2** (`cb3ecb8`) adds `continuous/variational.py`, which R1 now names, and
+  removes the class and the solve of `losses/propagation.py`. The arithmetic of
+  `VariationalEquations.vector_field` is that of the removed `_VariationalEquations`,
+  line for line.
+- **The state of the variational equations** (`a9e18cd`). Unit 2 built the flat state
+  of decision 10.4, with `pack` and `unpack`. Joon decided in the session that the
+  state is the pair `(center, displacements)` and that `dim` is the `dim` of the inner
+  field, because every caller packed before a solve and unpacked after it.
+  `AbstractVectorField.vector_field` and `solve_ode` are annotated for an array or a
+  pytree of arrays. Rejected: the flat state; a stacked state of shape
+  `[1 + K, dim]`, which is not `[dim]` either and still needs slicing; `einops.pack`,
+  which would carry a shapes object to replace two slices.
+- **Unit 3** (`a799c80`) renames `losses/propagation.py` to `losses/evolution.py` and
+  rewrites the declarations of `losses/terms.py`. No term changes what it computes.
+- **Unit 4** (`446c1ef`) replaces the hash helper of `neighborhood/cache.py` by
+  `hash_arrays`, which is the same algorithm on one array. Unit 5 did not need to edit
+  the file.
+- **Unit 7** (`58b119a`) rewrites the histogram and the search of
+  `neighborhood/selection.py`. At the default settings the tables are equal to those
+  before (*Tests*).
+- **Unit 8** (`b5ddf7e`) moves the functions of `neighborhood/cache.py` into
+  `NeighborTable`, `SelectionSettings` and `neighborhood/selection.py`, and deletes the
+  file. The search is unchanged.
+
+**Decisions of section 10 that are not ADR amendments.**
+
+- **`misc.py`** (10.2). `calculate_lyapunov` is in `analysis/lyapunov.py`, and the
+  batched prediction is `predict_batch(model, t, u0_batch, *, batch_size)`.
+  `load_experiment` waits for `runner`.
+- **Defaults on `AbstractTerm`** (10.8). A term on the predicted centers is the
+  default, and `_CenterTerm` is gone. Rejected: a base class for center terms.
+- **Two tests** (10.10). The weighted-sum test is deleted, because it compared a
+  formula with a copy of itself. The rotation test is replaced by a model with a zero
+  vector field, for which the trajectory term is `mean(c**2) * (T - 1) / T`.
+- **A view hands out arrays** (10.14). `SegmentLoader` takes `t` and `u`, and knows
+  nothing of views. Rejected for now: dicts or small modules as the loader's input.
+- **Regeneration** (10.20). Joon regenerates the stored data after the merge. The round
+  makes the script ready and tests it in memory.
+- **Methods in place of `cache.py`** (10.22). `NeighborTable.save` and `load`, and
+  `SelectionSettings.cache_key`.
+- **`ode_term` and `one_step_jacobian`** (10.26) are Joon's edits of `7d79038`.
+- **The loader's redesign** (10.24) is deferred to the handoff of `runner`.
+
+**The plan's assumptions.** Each is the planning session's, and none was changed in the
+round. [unconfirmed]
+
+- **B1** names the plan `docs/plans/2026-12-01-contracts-round-2.md`.
+- **B2.** This change document continues, and the work is Round 2 from `7d79038`.
+- **B3.** `utils/hashing.py` holds `hash_arrays`, and a test pins it to the digest of
+  the former `hash_trajectories`.
+- **B4.** `TimeSeriesDataset.downsample` stays, for the two analysis scripts.
+- **B5.** The analysis scripts keep the literal noise seed 0.
+- **B6.** `solve_ode` passes `ts` to `SolverConfig.stepsize_controller`, so a
+  configuration with `dt0`, `rtol` and `atol` all `None` steps to the times `ts`.
+- **B7.** `load_or_build_table` and `validation_table` are functions of
+  `neighborhood/selection.py`.
+- **B8.** `ode_term` stays public.
+- **B9.** The model class that an evolution method needs is the private function
+  `_model_requirement` of `losses/evolution.py`, which `Loss` reads.
+- **B10.** `transforms/` is in the clean scope.
+- **B11.** The orchestrator stops for Joon once, after this documents unit.
+- **B12.** The roadmap lists the units of the round as a second table of *Branch 3*.
+- **B13.** The bibliography keys are the plan's. Rössler's name is written in Unicode,
+  where the plan wrote LaTeX, because the generator of `references.md` decodes none.
+
+**Decisions taken in the units. [unconfirmed]**
+
+- **Unit 0.** F11 and F12 are placed in number order in the findings table, between
+  F10 and F13, where their date keeps the table chronological.
+- **Unit 1.** `solve_ode_batch` is not jitted itself; it maps the jitted `solve_ode`.
+  The evidence grep of item 1.4 matched the unrelated `diffeqsolve_batch` in
+  `lyapunov_nonlinear`, which unit 2 removed.
+- **Unit 2.** `lyapunov_naive` and `lyapunov_gr` take a required `SolverConfig`, where
+  they had defaults of `rtol = atol = 1e-6`. `lyapunov_nonlinear` takes
+  `(ode, u0, t, config, key, ...)` and solves as one `vmap`. The Lyapunov test starts
+  at the origin of a linear field, because a growing state made the adaptive solve
+  without a step bound run without end. The plan asked that `lyapunov_gr` on Lorenz63
+  agree with the code before the unit to a relative 1e-12. It does over a span of 5 and
+  not over a span of 20 (*Tests*). The orchestrator read the difference as rounding
+  that the chaotic dynamics amplify, and committed on that reading.
+- **Unit 3.** `evolve_neighborhood` raises `ValueError` when a method of the
+  variational equations gets a model that is not an `AbstractVectorFieldModel`; before,
+  only `Loss.check` caught it. `Loss.__init__` rejects an unknown method by calling
+  `_model_requirement`. `TOL["weighted_sum"]` is removed with its only test.
+- **Unit 4.** `to_hdf5` raises when `period` or `lyapunovs` is `None`, since the layout
+  stores both and `from_hdf5` reads both. `TransformedODE.dim` is a static field set by
+  the constructor, because ty rejects the property. `AbstractBijection.__call__` and
+  `inverse` are annotated for float arrays. The script's two lines that named
+  `hash_trajectories` follow the rename, under the plan's rule for a forced edit.
+  `_segment_loader` of `tests/test_losses.py` builds zeros and not Lorenz63 data, so
+  item 4.4 does not apply to it.
+- **Unit 5.** `SegmentLoader` raises when `t` and `u` disagree in shape.
+  `DatasetView.clean` standardizes through the JAX bijection and raises when
+  `jax_enable_x64` is off (R4). `DatasetView` raises on a negative noise level. The
+  arrays of a view are read-only copies. The digest of a view changed value, because
+  the `source` of a `Standardization` hashes the states alone, where `Coordinates`
+  hashed the times and the states.
+- **Unit 6.** The work is `generate_datasets`, which takes plain arguments. It raises
+  when no split is named `train`. The Lyapunov spectra come from `calculate_lyapunov`,
+  which solves at `rtol = atol = 1e-7` without a step bound, where the script used the
+  tolerances of the system file (`1e-8` and `1e-10` in all five) and 4096 steps. The
+  test loads the script by its path. The script's progress prints are gone.
+- **Unit 7.** `find_outer_radius` takes `radius_bins` as a required keyword, so that the
+  default lives in `SelectionSettings` alone. The tests convert each table to NumPy
+  leaves once, because the helper `stored` indexed JAX arrays once per center.
+- **Unit 8.** `NeighborTable.save` passes `allow_pickle=False` to `np.savez` by name,
+  which keeps ty from matching the field arrays to that parameter.
+
+**Whether round 2 can be undone.** Each unit is one commit and reverts alone in the
+reverse order of the units. Three changes outlast a revert of the code. A neighbor
+table cached before the round is not read, since `SELECTOR_VERSION` is 2 and the digest
+of a view changed. A stored file without a content hash does not load. A file that the
+new script writes carries one period for its three splits.
+
 ## Bugs fixed
 
 None so far.
@@ -407,34 +558,111 @@ The loss histories that `prune-and-fold` recorded in
 [`verification.md`](../verification.md) are not compared, because the batch stream
 changed (plan, section 7).
 
+**Round 2.** The baseline at `7d79038` is the full tier above. Each count below is the
+orchestrator's own run on the named commit, at the `dev` profile, unless it names the
+implementer.
+
+| Commit | What | Fast tier | Bridge test |
+|---|---|---|---|
+| `104f27b` | the check repair; `tests/test_check_changes.py` gives `1 passed` | not run | not run |
+| `91b9f93` | unit 1 | `71 passed` | `4 passed, 1 deselected` |
+| `cb3ecb8` | unit 2 | `75 passed` | `4 passed, 1 deselected` |
+| `a9e18cd` | the pair state | `75 passed` | `4 passed, 1 deselected` |
+| `a799c80` | unit 3 | `75 passed` | `4 passed, 1 deselected` |
+| `446c1ef` | unit 4 | `80 passed` | `4 passed, 1 deselected` |
+| `c1966cb` | unit 5 | `86 passed` | `4 passed, 1 deselected` |
+| `12d4207` | unit 6; `tests/test_data_generation.py` gives `5 passed` | `86 passed` | `4 passed, 1 deselected` (the implementer's run) |
+| `58b119a` | unit 7 | `91 passed` | `4 passed, 1 deselected` |
+| `b5ddf7e` | unit 8 | `94 passed` | see the full tier |
+
+**The full tier of round 2,** run once at `b5ddf7e` on 2026-12-01: `uv run just test`
+gives `94 passed`, `uv run just test-slow` gives `9 passed`, and `uv run just check`
+exits 0. The documents commit after it changes no code.
+
+**The scratch comparison of unit 2,** reported and not committed. On one fixed batch of
+8 neighbors at tolerances of 1e-10, the outputs of `second_order` and `first_order`
+after unit 2 differ from those before by at most a relative 2.8e-14. `lyapunov_gr` on
+Lorenz63 from `[1, 1, 20]`, against the code before the unit:
+
+| Span | Exponents, relative | States, relative |
+|---|---|---|
+| 5 | 1.3e-14 | 1.5e-13 |
+| 10 | 2.0e-13 | 6.3e-12 |
+| 20 | 2.0e-09 | 1.5e-07 |
+
+The orchestrator reran the implementer's script and got the same numbers. With the pair
+state of `a9e18cd` the same comparison gives 7.5e-14 over a span of 5 and 1.3e-08 over a
+span of 20, so the layout of the state did not cause the difference. The new
+`tests/test_lyapunov.py` passed on the code before the rewrite and passes after it.
+
+**The noise of a view** (unit 5). Before the old code was removed, the implementer
+compared `load_view` and `apply_view` at `446c1ef` with `DatasetView` on Lorenz63 with 3
+trajectories of 100 points, a view of 2 trajectories, a level of 0.1 and the seed 7.
+The noisy training states, the clean split and the noisy split are bit-equal. The
+orchestrator did not rerun it.
+
+**The tables of unit 7.** The implementer saved the tables of `build_neighbor_table`
+under both strategies on the 4 × 1000 × 3 Lorenz63 fixture before the rewrite. The
+orchestrator reran the comparison at `58b119a`: the 13 arrays are equal, which are the
+indices, the counts, the two radii and the two noise estimates of each strategy, and
+the outer radius computed on its own. Under `annulus`, 1072 of the 4000 rows are full,
+so the random subset is compared.
+
+**The timing of unit 7,** reported and not committed, from the implementer's runs on a
+14-core CPU under WSL2. `build_neighbor_table` on 10,000 standard normal points in 54
+dimensions under `annulus` took 8.6 s and then 8.2 s before the rewrite, and 8.2 s and
+then 7.4 s after it; the first call of each pair compiles.
+
+**The time of the fast tier.** `tests/test_neighbor_selection.py` took 28 s before unit
+7 and 19 s after it with five more tests, because its helper no longer indexes JAX
+arrays once per center. At `58b119a` the tier of 91 tests takes 31 s under `-n auto`
+and 30 s under `-n 4 --dist loadfile`, at 307 s and 107 s of CPU time.
+
 ## Open issues
 
-- **The cache key leaves out the PRNG key.** Under the strategy `annulus` the stored
-  subset depends on the key, and the cache key of decision 10.9 does not. A run with
-  another model seed reads the table that the first seed built. Joon decides whether
-  the table is a property of the dataset view, drawn with a key derived from it, or
-  whether the seed joins the cache key.
-- **The exact neighbor solve under the second-order propagation.** The efficient method
-  still solves each neighbor twice, once in the variational equations and once exactly
-  (finding F9). Only the propagation `exact` shares the solve.
-- **The second-order noise estimate reads high on smooth data.** On the Lorenz63
-  fixture of unit 4, at a step of 0.01 and a true level of 0.01, it gives 0.0105 and
-  the third-order estimate 0.0098. Whether this is a finding is Joon's call.
-- **The time to build a table.** One run of unit 4 took 15 s for 10,000 points in 54
-  dimensions on a CPU, which scales to about 6 minutes for 50,000 points. It was not
-  timed on a GPU or on the stored data.
-- **`train_baselines.py` was not run** against stored data on this branch; the clone
-  has none. The bridge test covers its wiring except for the cache path.
-- **`analysis/lyapunov.py:199`** has a default `key=jax.random.PRNGKey(0)`, against
-  R12. The file is outside the scope of the branch.
-- **Sampling intervals.** `docs/datasets/lorenz63.md` § 5 notes that each split
-  estimates its own period, so the three files may differ in sampling interval, and
-  that the analysis configurations read `./data/lorenz63_large*.hdf5`, whose origin
-  the repository does not record. Neither is a finding yet.
-- **Two bibliography entries** (Schreiber 1993, Diks 1996) carry titles and page
-  numbers that the orchestrator wrote from memory; the DOIs are the reading list's.
+Round 2 closed three issues of round 1: the cache key now reads the PRNG key under
+`annulus`, the `key` of `lyapunov_nonlinear` has no default, and the generation script
+estimates one period for all splits. Finding F17 records the bias of the second-order
+noise estimate. The two bibliography entries of round 1 were resolved at Crossref by
+the planning session of round 2.
+
+Open for Joon's decision:
+
+- **The stored data must be regenerated before training runs on them.** `from_hdf5`
+  raises on a file without a content hash (decision 10.15). Joon regenerates the files
+  after the merge (decision 10.20) and then runs 100 steps of each method once
+  (decision 10.23; the row of [`verification.md`](../verification.md)).
+- **The tolerances of the stored Lyapunov spectra.** The script now uses
+  `calculate_lyapunov` at `rtol = atol = 1e-7`, looser than the `1e-8` and `1e-10` of
+  the system files. The plan asked for that function; whether it should take the
+  system's `SolverConfig` is open. [unconfirmed]
+- **`lyapunov_gr` over a long span.** The comparison of unit 2 misses the plan's 1e-12
+  over a span of 20 on Lorenz63 (*Tests*). The reading that this is amplified rounding
+  is the orchestrator's. [unconfirmed]
+- **The test recipes.** `-n 4 --dist loadfile` gives the wall time of `-n auto` at a
+  third of the CPU time on a 14-core machine, and would oversubscribe a cloud session
+  of 2 cores. The recipes are unchanged.
+- **`radius_bins` as a float.** `SelectionSettings` rejects a value below 2 and accepts
+  `1024.0`, which gives a cache key of its own for the same table.
+
+Open because the work belongs elsewhere:
+
+- **The exact neighbor solve under the second-order variational equations.** The
+  efficient method still solves each neighbor twice (finding F9). Only the method
+  `exact` shares the solve.
+- **The time to build a table on a GPU** is not measured. The first run on stored data
+  records it (decision 10.23).
+- **`neighborhood/selection.py` has 600 lines,** the limit of `check-docstrings`. The
+  next addition to it needs a split, which is Joon's to design.
 - **The annulus against the nearest strategy** is decided by the exit check of the
-  branch `runner` (decision 10.5); both are in the code until then.
+  branch `runner`; both are in the code until then.
+- **`period_from_average_power_spectrum`** fails with a `TypeError` from an empty list
+  when the spectrum has no peak, as it did for 3 Lorenz63 trajectories over a span of
+  20 in unit 6. It is outside the scope of the round.
+- **`generate_ode_data.py`** strips the characters of `".yaml"` from the system name
+  with `rstrip`, and not the suffix. The five current names are unaffected.
+- **The analysis configurations** read `./data/lorenz63_large*.hdf5`, whose origin the
+  repository does not record.
 - **The notebooks** import names that this branch deleted, as they already imported
   the old package names; they run at the tag `iclr2027-submission`.
 
@@ -531,12 +759,12 @@ changed (plan, section 7).
 
 | Change | Thoughts | Modifications |
 |---|---|---|
-| `docs/plans/2026-12-01-contracts-round-2.md` — new: the handoff of round 2, written by the planning session after Joon's review, with the bibliography entries of its section 11 resolved at Crossref. | | |
-| `docs/index.md` — the plan of round 2 listed; this document `in-progress` again. | | |
-| `docs/changes/2026-12-01-contracts.md` — status `in-progress`; the plan of round 2 among the sources; one paragraph of *Summary* names round 2; this round opened. unit 1: the rows of unit 1. Unit 5: the rows of unit 5. Unit 7: the rows of unit 7. | | |
-| `docs/glossary.md` — unit 0 of round 2: the row **neighborhood evolution**, with the code name that unit 3 creates. | | |
-| `docs/findings.md` — unit 0: rows F11 and F12 from the first plan's table, in number order; F16 states the `r_max_init=6.0` of Joon's lab note and loses its marker; F15 notes that Joon expects to revise the bandwidths and the initial step; a new row F17 on the bias of the second-order noise estimate. | | |
-| `docs/roadmap.md` — unit 0: the units of round 2 as a second table of *Branch 3* (B12, unconfirmed); stage 2 gains the item on the bandwidths and the initial step. | | |
+| `docs/plans/2026-12-01-contracts-round-2.md` — new: the handoff of round 2, written by the planning session after Joon's review, with the bibliography entries of its section 11 resolved at Crossref. Unit 9: the frontmatter status is `executed`. | | |
+| `docs/index.md` — the plan of round 2 listed; this document `in-progress` again. Unit 9: the four ADRs `amended`, this document `landed`, the plan of round 2 `executed`. | | |
+| `docs/changes/2026-12-01-contracts.md` — status `in-progress`; the plan of round 2 among the sources; one paragraph of *Summary* names round 2; this round opened. unit 1: the rows of unit 1. Unit 5: the rows of unit 5. Unit 7: the rows of unit 7. Unit 9: status `landed`; *Summary*, *Design*, *Tests* and *Open issues* gain round 2. | | |
+| `docs/glossary.md` — unit 0 of round 2: the row **neighborhood evolution**, with the code name that unit 3 creates. Unit 9: the code names after round 2, and the dataset view defined with its standardization. | | |
+| `docs/findings.md` — unit 0: rows F11 and F12 from the first plan's table, in number order; F16 states the `r_max_init=6.0` of Joon's lab note and loses its marker; F15 notes that Joon expects to revise the bandwidths and the initial step; a new row F17 on the bias of the second-order noise estimate. Unit 9: a dated line that F14 is closed for the analysis scripts and that the cache key of F7 reads the PRNG key. | | |
+| `docs/roadmap.md` — unit 0: the units of round 2 as a second table of *Branch 3* (B12, unconfirmed); stage 2 gains the item on the bandwidths and the initial step. Unit 9: the units of round 2 appended to *Done*. | | |
 | `docs/references.bib` — unit 0: the nine entries of the plan's section 11, with Rössler's name in Unicode as the conventions document asks; the author of `diks1996estimating` is `Diks, C.`. | | |
 | `docs/references.md` — unit 0: regenerated by `just references`. | | |
 | `src/neighborwatch/continuous/lorenz.py` — unit 0: the docstrings of `Lorenz63` and `Lorenz96` cite their sources. | | |
@@ -593,3 +821,13 @@ changed (plan, section 7).
 | `src/neighborwatch/neighborhood/selection.py` — unit 7, method core: the constants `_CENTER_CHUNK` and `_HISTOGRAM_BINS` are gone. `radius_bins: int = 1024` is a field of `SelectionSettings`, at least 2, which `cache_key` reads with the other fields; `chunk_size: int = 256` is a keyword of `find_outer_radius`, `search_neighbors` and `build_neighbor_table`, and `find_outer_radius` takes `radius_bins` as a keyword without a default. The histogram is a `vmap` over the centers of a chunk and a `jax.lax.scan` over the chunks with the histogram as carry, plus one `vmap` over the centers left over; the search is `_select_center`, a function of one center, mapped by `jax.lax.map` with `batch_size=chunk_size`; `_padded_chunks`, `_histogram_chunk`, `_select_chunk` and the masks of padded centers are removed (decision 10.18). `SELECTOR_VERSION` is 2, so every cache key changes. On the fixture of the test file the tables under `annulus` and `nearest` and the outer radius at the default settings are equal to those before. Unit 8, method core, the search unchanged: `SelectionSettings.cache_key(view, *, key)` digests the view's digest, `SELECTOR_VERSION` and every field as before, and under `annulus` also the PRNG key's data by `hash_arrays` (decision 10.21); a key under `nearest` keeps its value. `load_or_build_table` and `validation_table` moved here from `cache.py` with their behavior unchanged (B7), and the module docstring describes the cache. | | |
 | `src/neighborwatch/neighborhood/noise.py` — unit 7, method core: `NoiseLevel.relative_spread()`, the difference of the two estimates relative to the third-order one; the docstring of `estimate_noise_level` cites Gasser et al. 1986 and Dai et al. 2017, and that of `_robust_scale` cites Hampel 1974. | | |
 | `src/neighborwatch/neighborhood/table.py` — unit 7, method core: `NeighborTable.stored(center)`, the valid slots of a row as a NumPy array, for JAX or NumPy leaves. Unit 8, method core: `NeighborTable.save(path, *, u_hash)` and the class method `NeighborTable.load(path, *, u_hash)` replace `_write_table` and `_read_table` with the same file format, the fields by `dataclasses.fields`; `load` raises when the stored hash differs (R11, decision 10.22). | | |
+| `docs/decisions/0002-model-contract.md` — unit 9: amended for one solve module, the batched solve, the fixed context length and `VariationalEquations` with its pair state. | | |
+| `docs/decisions/0003-dataset-identity.md` — unit 9: amended for the dataset as the file, `DatasetView` as the owner of the transforms, `Standardization`, the required content hash and the generation script. | | |
+| `docs/decisions/0004-neighbor-table.md` — unit 9: amended for `radius_bins`, `chunk_size`, the table's own `save` and `load`, and the cache key with the PRNG key. | | |
+| `docs/decisions/0005-loss-of-terms.md` — unit 9: amended for `evolve_neighborhood`, the defaults of `AbstractTerm` and `JacobianMatchingTerm(system)`. | | |
+| `docs/coding-standards.md` — unit 9: R1 names `continuous/variational.py`; R2 allows a frozen dataclass to hold a module with NumPy leaves; `transforms` in the clean scope. | | |
+| `CLAUDE.md` — unit 9: the wording of R1, and the fact that a commit by Claude is authored as Claude in a local clone. | | |
+| `.claude/agents/implementer.md` — unit 9: the method core includes `continuous/variational.py`; the commit is authored as Claude. | | |
+| `docs/architecture.md` — unit 9: the module map and the data flow after round 2. | | |
+| `docs/datasets/lorenz63.md` — unit 9: the generation, the noise and the preprocessing as the code of round 2 does them, and a line that the record is rewritten when the files are regenerated. | | |
+| `docs/verification.md` — unit 9: an open row for the first run on regenerated data (decision 10.23). | | |

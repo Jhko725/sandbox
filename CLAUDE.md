@@ -50,7 +50,8 @@ implements one commit from a brief reads what its brief names, and nothing else 
 **The method core is Joon's (R1).** Claude writes infrastructure: packaging and
 tooling, tests, data generation and loading, evaluation and analysis scripts, figures
 from recorded results, and documents. Joon writes `neighborhood/` and
-`losses/` of `src/neighborwatch`, and every claim of the paper. Claude
+`losses/` of `src/neighborwatch`, and `continuous/variational.py`, and every claim of
+the paper. Claude
 reviews the method core, and refactors it only after Joon has a working prototype, in a
 branch that Joon reviews file by file. A commit by Claude that touches the method core
 says so in the change document's *Design*. No hook guards these files: the change
@@ -88,5 +89,10 @@ The other rules (R2 to R12) and the checks that enforce them are in
   `git branch -r --contains HEAD` prints nothing and no branch that
   `git ls-remote --heads` lists for a remote is HEAD or has HEAD as an ancestor; it
   blocks the amend when it cannot tell.
+- A commit by Claude is authored as `Claude <noreply@anthropic.com>` and ends with a
+  `Co-Authored-By` trailer of the model that wrote it. In a local clone the git
+  identity is Joon's, so the commit passes `--author`, and `just check` runs with
+  `GIT_AUTHOR_NAME` and `GIT_AUTHOR_EMAIL` set the same way. `check-changes` tells a
+  review commit of Joon's from a commit of Claude's by the author and the trailer.
 - The notebooks are Joon's own records: `.claude/rules/notebooks.md` says what Claude
   may change in them.

@@ -40,10 +40,10 @@ None yet.
 | ADR | Status | Decision |
 |---|---|---|
 | [`0001`](decisions/0001-package-layout.md) | accepted | one package, `neighborwatch`, under `src/`; the subpackage names of the three workspace packages are kept |
-| [`0002`](decisions/0002-model-contract.md) | accepted | three model rungs over one vector-field base class; prediction from a context; one route to a Jacobian; one static `SolverConfig` |
-| [`0003`](decisions/0003-dataset-identity.md) | accepted | a clean dataset with a content hash, and a view with the trajectory count, the noise level, the noise seed and the coordinates |
-| [`0004`](decisions/0004-neighbor-table.md) | accepted | neighbor selection into a fixed-shape table, cached under a key of its inputs; one loader and one batch record |
-| [`0005`](decisions/0005-loss-of-terms.md) | accepted | a loss is named weighted terms over one shared prediction; the neighbor propagation is chosen apart from the discrepancy |
+| [`0002`](decisions/0002-model-contract.md) | amended | three model rungs over one vector-field base class; prediction from a context; one route to a Jacobian; one solve module with a static `SolverConfig`; the variational equations as a vector field |
+| [`0003`](decisions/0003-dataset-identity.md) | amended | the dataset as the file with a content hash, and a view that owns the trajectory count, the standardization and the noise |
+| [`0004`](decisions/0004-neighbor-table.md) | amended | neighbor selection into a fixed-shape table that saves and loads itself, cached under a key of its inputs and, under `annulus`, of the PRNG key; one loader and one batch record |
+| [`0005`](decisions/0005-loss-of-terms.md) | amended | a loss is named weighted terms over one shared prediction; the neighborhood evolution is chosen apart from the discrepancy |
 
 ### Superseded
 
@@ -59,7 +59,7 @@ None yet.
 |---|---|---|
 | `conventions` | [`2026-11-30-conventions.md`](changes/2026-11-30-conventions.md) | merged |
 | `prune-and-fold` | [`2026-11-30-prune-and-fold.md`](changes/2026-11-30-prune-and-fold.md) | merged |
-| `contracts` | [`2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) | in-progress |
+| `contracts` | [`2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) | landed |
 
 ## Plans (`plans/`)
 
@@ -67,7 +67,7 @@ None yet.
 |---|---|---|---|
 | `conventions`, `prune-and-fold` | [`2026-11-30-conventions.md`](plans/2026-11-30-conventions.md) | executed | the conventions of UniversalForceReconstruction, then the deletions and the fold into `neighborwatch` |
 | `contracts` | [`2026-12-01-contracts.md`](plans/2026-12-01-contracts.md) | executed | one model interface, one dataset identity, one neighbor table and one way to compose a loss |
-| `contracts`, round 2 | [`2026-12-01-contracts-round-2.md`](plans/2026-12-01-contracts-round-2.md) | planned | Joon's review of round 1: one solve route, the variational equations as a vector field, the dataset as the raw file with a view, a simpler neighbor selection and loss interface |
+| `contracts`, round 2 | [`2026-12-01-contracts-round-2.md`](plans/2026-12-01-contracts-round-2.md) | executed | Joon's review of round 1: one solve route, the variational equations as a vector field, the dataset as the raw file with a view, a simpler neighbor selection and loss interface |
 
 ## Paper records (`papers/`)
 

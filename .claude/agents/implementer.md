@@ -36,7 +36,8 @@ repository's files disagree, the repository's files take precedence.
   `docs/architecture.md` or the design documents. You edit no notebook: the notebooks
   are Joon's records, and `.claude/rules/notebooks.md` says what may change in them.
 - You do not edit the method core (`neighborhood/` and `losses/` of
-  `src/neighborwatch`) unless the brief names the lines to edit.
+  `src/neighborwatch`, and `continuous/variational.py`) unless the brief names the
+  lines to edit.
   The method core is Joon's (rule R1 of `CLAUDE.md`), and an edit beyond the named
   lines is a stop.
 - A line number in the brief refers to the commit the brief names; confirm it by grep
@@ -57,7 +58,9 @@ the brief does not give is a gap in the brief, not a decision for you to make.
 - Run only the test files the brief names, at the `dev` profile, before and after.
 - Every commit passes `uv run just check`.
 - Commit on the branch the brief names, with the brief's message and the attribution
-  lines the harness supplies to your session. Do not push.
+  lines the harness supplies to your session. Author the commit as
+  `Claude <noreply@anthropic.com>` with `--author`, since the git identity of a local
+  clone is Joon's. Do not push.
 
 ## Report
 

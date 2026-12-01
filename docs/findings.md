@@ -57,3 +57,12 @@ efficient method has 64 centers with 31 neighbors each, written in
 `scripts/training/configs/method/efficient_neighborhood.yaml`, so that
 B = B′(K+1) holds with B = 2048 (F10). The numbers of the submission were produced by
 the old code, so each row stays open for the paper until Joon decides it.
+
+2026-12-01, `contracts`, round 2: F14 is closed for the two analysis scripts, which now
+build the same two dataset views as training and so standardize by the clean training
+statistics before they add noise (`scripts/analysis_lyapunov.py`,
+`scripts/analysis_sinkhorn.py`); the numbers that the scripts produced before stay in
+the other order. For F7, the cache key of a neighbor table is now
+`SelectionSettings.cache_key` in `src/neighborwatch/neighborhood/selection.py`, and
+under the strategy `annulus` it also reads the PRNG key, so a run with another model
+seed no longer reads the table that the first seed built.
