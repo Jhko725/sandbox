@@ -7,8 +7,14 @@ from typing import cast
 
 import equinox as eqx
 import jax
+import jax.numpy as jnp
 from jaxtyping import Array, Float
-from neighborwatch.continuous import AbstractVectorField, Lorenz63, SolverConfig
+from neighborwatch.continuous import (
+    AbstractVectorField,
+    Lorenz63,
+    solve_ode_batch,
+    SolverConfig,
+)
 from neighborwatch.data.dataset import generate_ode_dataset, TimeSeriesDataset
 from neighborwatch.models import NeuralODE
 
@@ -106,14 +112,12 @@ def lorenz63_dataset(
 
     The dataset in the coordinates of the system, without period or Lyapunov spectrum.
     """
+    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
+    system = cast(Lorenz63, Lorenz63())
+    drawn = jax.random.normal(jax.random.key(seed), (num_trajectories, system.dim))
+    u0 = solve_ode_batch(
+        system, jnp.asarray([0.0, 50.0]), drawn, SOLVER["data"], batch_size=None
+    )[:, -1]
     return generate_ode_dataset(
-        # The cast is type-level only: ty reads equinox's metaclass as returning
-        # `Module`.
-        cast(Lorenz63, Lorenz63()),
-        t_burnin=50.0,
-        t_span=(0.0, t_end),
-        dt=0.01,
-        n_data=num_trajectories,
-        seed=seed,
-        solver_config=SOLVER["data"],
+        system, jnp.arange(0.0, t_end, 0.01), u0, SOLVER["data"], batch_size=None
     )

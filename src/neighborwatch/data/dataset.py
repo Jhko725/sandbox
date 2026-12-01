@@ -1,12 +1,10 @@
-"""The trajectories of one dataset as stored in its file, and their content hash.
-
-Also contains utility function to simulate a dataset from a vector field."""
+"""The trajectories of one dataset as stored in its file, their content hash, and
+`generate_ode_dataset`, which simulates a dataset from a vector field."""
 
 from copy import replace
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import jax
 import jax.numpy as jnp
 import numpy as np
 import xarray as xr
@@ -24,9 +22,14 @@ class TimeSeriesDataset:
     A `DatasetView` turns a dataset into training data: it chooses the trajectories,
     the standardization and the noise.
 
+    The trajectories share one time axis. `len(dataset)` is the number of
+    trajectories and `dataset[index]` is one of them, so the class is a map-style
+    dataset in the sense of grain and PyTorch. The dataset holds read-only views of
+    `t` and `u`, so that no write through it invalidates the content hash.
+
     **Fields:**
 
-    - `t`: the times of each trajectory.
+    - `t`: the times, which every trajectory shares.
     - `u`: the states of each trajectory.
     - `period`: the period estimated when the data were generated, or `None` when
         none was.
@@ -35,46 +38,51 @@ class TimeSeriesDataset:
     - `content_hash`: `hash_arrays(t, u)`, computed at construction.
     """
 
-    t: Float[np.ndarray, "samples time"]
+    t: Float[np.ndarray, " time"]
     u: Float[np.ndarray, "samples time dim"]
     period: float | None
     lyapunovs: Float[np.ndarray, " dim"] | None
     content_hash: str = field(init=False)
 
     def __post_init__(self) -> None:
-        """Check the shapes and compute the content hash."""
-        if self.t.shape != self.u.shape[:2]:
+        """Check the shapes, make the arrays read-only and compute the content
+        hash."""
+        if self.t.shape != self.u.shape[1:2]:
             raise ValueError(
                 f"t of shape {self.t.shape} does not match u of shape {self.u.shape}"
             )
-        # The one write to a frozen field, at construction.
+        # The writes to frozen fields, at construction. A view leaves the write flag
+        # of the caller's array as it was.
+        for name in ("t", "u"):
+            array = getattr(self, name).view()
+            array.setflags(write=False)
+            object.__setattr__(self, name, array)
         object.__setattr__(self, "content_hash", hash_arrays(self.t, self.u))
 
     @property
     def dt(self) -> float:
-        """The time step of the first trajectory, which every trajectory is assumed to
-        share."""
-        return float(self.t[0, 1] - self.t[0, 0])
+        """The step between the first two times."""
+        return float(self.t[1] - self.t[0])
 
     @property
     def trajectory_length(self) -> int:
         """The number of time points of each trajectory."""
-        return self.t.shape[1]
+        return self.t.shape[0]
 
     def __len__(self) -> int:
         """The number of trajectories."""
-        return self.t.shape[0]
+        return self.u.shape[0]
 
     def __getitem__(
         self, index: int
     ) -> tuple[Float[np.ndarray, " time"], Float[np.ndarray, "time dim"]]:
-        """The times and the states of trajectory `index`."""
-        return self.t[index], self.u[index]
+        """The shared times and the states of trajectory `index`."""
+        return self.t, self.u[index]
 
     def downsample(self, downsample_factor: int) -> "TimeSeriesDataset":
         """Every `downsample_factor`-th time point of each trajectory."""
         return replace(
-            self, t=self.t[:, ::downsample_factor], u=self.u[:, ::downsample_factor]
+            self, t=self.t[::downsample_factor], u=self.u[:, ::downsample_factor]
         )
 
     def to_hdf5(self, filepath: str | Path) -> None:
@@ -90,12 +98,9 @@ class TimeSeriesDataset:
 
         **Raises:**
 
-        `ValueError` when the trajectories have different times, since the file stores
-        one time axis, or when the period or the Lyapunov spectrum is `None`, since
-        the file stores both.
+        `ValueError` when the period or the Lyapunov spectrum is `None`, since the
+        file stores both.
         """
-        if not np.array_equal(self.t, np.broadcast_to(self.t[0], self.t.shape)):
-            raise ValueError("the trajectories have different times")
         if self.period is None or self.lyapunovs is None:
             raise ValueError(
                 "the file stores a period and a Lyapunov spectrum, and this dataset "
@@ -104,7 +109,7 @@ class TimeSeriesDataset:
         xr.Dataset(
             data_vars={
                 "trajectories": xr.DataArray(
-                    self.u, dims=["traj", "time", "dim"], coords={"time": self.t[0]}
+                    self.u, dims=["traj", "time", "dim"], coords={"time": self.t}
                 ),
                 "lyapunovs": (["dim"], self.lyapunovs),
             },
@@ -132,11 +137,9 @@ class TimeSeriesDataset:
         hash of its arrays.
         """
         stored = xr.load_dataset(filepath, engine="h5netcdf")
-        times = stored.coords["time"].to_numpy()
-        u = stored["trajectories"].transpose("traj", "time", "dim").to_numpy()
         dataset = cls(
-            t=np.tile(times, (u.shape[0], 1)),
-            u=u,
+            t=stored.coords["time"].to_numpy(),
+            u=stored["trajectories"].transpose("traj", "time", "dim").to_numpy(),
             period=float(stored.attrs["period"]),
             lyapunovs=stored["lyapunovs"].to_numpy(),
         )
@@ -150,67 +153,38 @@ class TimeSeriesDataset:
             )
         if time_slice is None:
             return dataset
-        return replace(dataset, t=dataset.t[:, time_slice], u=dataset.u[:, time_slice])
+        return replace(dataset, t=dataset.t[time_slice], u=dataset.u[:, time_slice])
 
 
 def generate_ode_dataset(
     ode: AbstractVectorField,
-    t_burnin: float,
-    t_span: tuple[float, float],
-    dt: float,
-    n_data: int | None,
-    u0: Float[ArrayLike, "n_data dim"] | None = None,
-    *,
-    seed: int,
-    batch_size: int | None = None,
+    ts: Float[ArrayLike, " time"],
+    u0: Float[ArrayLike, "samples dim"],
     solver_config: SolverConfig,
+    *,
+    batch_size: int | None,
 ) -> TimeSeriesDataset:
-    """Trajectories of `ode`, from initial states that are first run for `t_burnin`
-    so that a chaotic system reaches its attractor.
+    """The trajectories of `ode` from the initial states `u0`, recorded at the times
+    `ts`.
+
+    The function does not run a burn-in: for a chaotic system the caller passes states
+    that are already on the attractor.
 
     **Arguments:**
 
     - `ode`: the vector field.
-    - `t_burnin`: the time each initial state is run before the recorded trajectory.
-    - `t_span`: the start and the end of the recorded times.
-    - `dt`: the step between recorded times.
-    - `n_data`: the number of trajectories from standard normal initial states, or
-        `None` when `u0` is given.
-    - `u0`: the initial states, or `None` when `n_data` is given.
-    - `seed`: the seed of the key that draws the standard normal initial states.
-    - `batch_size`: the number of trajectories solved at once, according to the
-        convention of `jax.lax.map`. 0 indicates full batching (i.e., vmap).
+    - `ts`: the recorded times, increasing; the solve starts at `ts[0]`.
+    - `u0`: the state of each trajectory at `ts[0]`.
     - `solver_config`: the solver settings.
+    - `batch_size`: the number of trajectories solved at once, by the convention of
+        `jax.lax.map`: `None` for one at a time, 0 for all in one `vmap`.
 
     **Returns:**
 
     The dataset in the coordinates of the system, without period or Lyapunov spectrum.
     """
-    if (n_data is None) == (u0 is None):
-        raise ValueError("Expected exactly one of n_data and u0, the other None")
-    if n_data is not None:
-        u0 = jax.random.normal(jax.random.key(seed), shape=(n_data, ode.dim))
-
-    u0_burnedin = solve_ode_batch(
-        ode,
-        jnp.asarray([0, t_burnin]),
-        jnp.asarray(u0),
-        solver_config,
-        batch_size=batch_size,
-    )[:, -1]
-    t_data = np.asarray(jnp.arange(*t_span, dt))
-    u_data = np.asarray(
-        solve_ode_batch(
-            ode,
-            jnp.asarray(t_data),
-            u0_burnedin,
-            solver_config,
-            batch_size=batch_size,
-        )
-    )
+    ts = jnp.asarray(ts)
+    u = solve_ode_batch(ode, ts, jnp.asarray(u0), solver_config, batch_size=batch_size)
     return TimeSeriesDataset(
-        t=np.tile(t_data, (u_data.shape[0], 1)),
-        u=u_data,
-        period=None,
-        lyapunovs=None,
+        t=np.asarray(ts), u=np.asarray(u), period=None, lyapunovs=None
     )

@@ -20,16 +20,15 @@ from neighborwatch.neighborhood.table import NeighborTable
 
 
 def get_trajectory_segments(
-    t: Float[Array | np.ndarray, "samples time"],
+    t: Float[Array | np.ndarray, " time"],
     u: Float[Array | np.ndarray, "samples time dim"],
     sample_idx: Int[Array, ""],
     time_idx: Int[Array, ""],
     segment_length: int,
 ) -> tuple[Float[Array, " segment"], Float[Array, "segment dim"]]:
     """The times and the states of trajectory `sample_idx` from step `time_idx` on,
-    for `segment_length` steps."""
-    t_segment = jax.lax.dynamic_index_in_dim(t, sample_idx, keepdims=False)
-    t_segment = jax.lax.dynamic_slice_in_dim(t_segment, time_idx, segment_length)
+    for `segment_length` steps. The trajectories share the times `t`."""
+    t_segment = jax.lax.dynamic_slice_in_dim(t, time_idx, segment_length)
 
     u_segment = jax.lax.dynamic_index_in_dim(u, sample_idx, keepdims=False)
     u_segment = jax.lax.dynamic_slice_in_dim(u_segment, time_idx, segment_length)
@@ -225,7 +224,7 @@ class SegmentLoader(eqx.Module):
 
     **Fields:**
 
-    - `t`: the times of each trajectory.
+    - `t`: the times, which the trajectories share.
     - `u`: the states of each trajectory.
     - `segment_length`: the number of points of a center's segment.
     - `batch_strategy`: how the centers of a batch are chosen.
@@ -238,7 +237,7 @@ class SegmentLoader(eqx.Module):
         center, computed at construction; `None` without a table.
     """
 
-    t: Float[np.ndarray, "samples time"]
+    t: Float[np.ndarray, " time"]
     u: Float[np.ndarray, "samples time dim"]
     segment_length: int
     batch_strategy: AbstractBatching
@@ -249,7 +248,7 @@ class SegmentLoader(eqx.Module):
 
     def __init__(
         self,
-        t: Float[np.ndarray, "samples time"],
+        t: Float[np.ndarray, " time"],
         u: Float[np.ndarray, "samples time dim"],
         segment_length: int,
         batch_strategy: AbstractBatching,
@@ -260,14 +259,15 @@ class SegmentLoader(eqx.Module):
     ):
         """**Raises:**
 
-        `ValueError` when `t` and `u` disagree in their first two axes; when
+        `ValueError` when `t` does not have one time per point of a trajectory of `u`;
+        when
         `segment_length` is below 2; when only some of
         `neighbor_table`, `num_neighbors` and `neighbor_rollout_length` are given; when
         the table has another number of centers than `u` has points; when
         `num_neighbors` exceeds the slots of a row; or when `neighbor_rollout_length`
         is not between 1 and `segment_length`.
         """
-        if t.shape != u.shape[:2]:
+        if t.shape != u.shape[1:2]:
             raise ValueError(
                 f"t of shape {t.shape} does not match u of shape {u.shape}"
             )
@@ -309,12 +309,12 @@ class SegmentLoader(eqx.Module):
     @property
     def num_segments_per_traj(self) -> int:
         """The number of segments that start in one trajectory."""
-        return self.t.shape[1] - self.segment_length + 1
+        return self.u.shape[1] - self.segment_length + 1
 
     @property
     def num_total_segments(self) -> int:
         """The number of segments of all trajectories."""
-        return self.t.shape[0] * self.num_segments_per_traj
+        return self.u.shape[0] * self.num_segments_per_traj
 
     @property
     def batch_size(self) -> int:
@@ -367,7 +367,7 @@ class SegmentLoader(eqx.Module):
             neighbors = None
             valid = jnp.ones(ts.shape[0], dtype=bool)
         else:
-            center_points = traj_idx * self.t.shape[1] + time_idx
+            center_points = traj_idx * self.u.shape[1] + time_idx
             neighbors, valid = self._draw_neighbors(center_points, key_draw)
         # The cast is type-level only: ty reads equinox's metaclass as returning
         # `Module`.
@@ -402,7 +402,7 @@ class SegmentLoader(eqx.Module):
         neighbor_points = jnp.where(
             valid[:, None], neighbor_points, center_points[:, None]
         )
-        neighbor_traj, neighbor_time = jnp.divmod(neighbor_points, self.t.shape[1])
+        neighbor_traj, neighbor_time = jnp.divmod(neighbor_points, self.u.shape[1])
         _, neighbors = jax.vmap(
             lambda traj, time: _segments(
                 self.t, self.u, traj, time, neighbor_rollout_length
@@ -412,7 +412,7 @@ class SegmentLoader(eqx.Module):
 
 
 def _segments(
-    t: Float[Array | np.ndarray, "samples time"],
+    t: Float[Array | np.ndarray, " time"],
     u: Float[Array | np.ndarray, "samples time dim"],
     traj_idx: Int[Array, " batch"],
     time_idx: Int[Array, " batch"],

@@ -330,7 +330,7 @@ def test_drawn_neighbors_are_distinct_stored_neighbors(
     drawn neighbors of a valid center are distinct stored neighbors of it, and those
     of an invalid one are the center itself."""
     assert full_batch.neighbors is not None
-    time_length = view.t.shape[1]
+    time_length = view.t.shape[0]
     centers = point_indices(np.asarray(full_batch.centers[:, 0]), view.noisy)
     neighbors = point_indices(np.asarray(full_batch.neighbors[:, 0]), view.noisy)
     expected_valid = eligible_counts(table, time_length)[centers] >= _NUM_NEIGHBORS
@@ -355,7 +355,7 @@ def test_no_neighbor_starts_near_the_end(
     rollout after it. A neighbor is identified by the first state of its segment, so
     the check of the row also catches a segment that was shifted back to fit."""
     assert full_batch.neighbors is not None
-    time_length = view.t.shape[1]
+    time_length = view.t.shape[0]
     valid = np.asarray(full_batch.valid)
     centers = point_indices(np.asarray(full_batch.centers[valid, 0]), view.noisy)
     neighbors = point_indices(np.asarray(full_batch.neighbors[valid, 0]), view.noisy)
@@ -397,7 +397,7 @@ def test_draws_are_uniform_over_eligible_neighbors(
     a uniform subset of `K` of the `E`. Each count lies within TOL["sampling_sigmas"]
     standard deviations `sqrt(N p (1 - p))` of `N p`, a false alarm of about 6e-7 per
     neighbor, and no ineligible neighbor is drawn."""
-    time_length = view.t.shape[1]
+    time_length = view.t.shape[0]
     segments_per_trajectory = time_length - _SEGMENT_LENGTH + 1
     eligible = eligible_counts(table, time_length)
     # The first center of the first trajectory with between 2 K and 64 eligible

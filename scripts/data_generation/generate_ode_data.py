@@ -1,4 +1,5 @@
 from collections.abc import Mapping, Sequence
+from copy import replace
 from pathlib import Path
 
 import hydra
@@ -9,7 +10,7 @@ from hydra.core.hydra_config import HydraConfig
 from neighborwatch.analysis import period_from_average_power_spectrum
 from neighborwatch.analysis.lyapunov import calculate_lyapunov
 from neighborwatch.continuous import AbstractVectorField, solve_ode_batch, SolverConfig
-from neighborwatch.data.dataset import TimeSeriesDataset
+from neighborwatch.data.dataset import generate_ode_dataset, TimeSeriesDataset
 from omegaconf import DictConfig
 
 
@@ -102,15 +103,14 @@ def generate_datasets(
 
     datasets = {}
     for split, u0 in u0s.items():
-        u_data = solve_ode_batch(ode, t_data, u0, solver_config, batch_size=batch_size)
+        dataset = generate_ode_dataset(
+            ode, t_data, u0, solver_config, batch_size=batch_size
+        )
         lyapunovs = calculate_lyapunov(
             ode, t_lyapunov, u0, solver_config, batch_size=batch_size
         )
-        datasets[split] = TimeSeriesDataset(
-            t=np.tile(np.asarray(t_data), (u0.shape[0], 1)),
-            u=np.asarray(u_data),
-            period=float(period),
-            lyapunovs=np.asarray(lyapunovs),
+        datasets[split] = replace(
+            dataset, period=float(period), lyapunovs=np.asarray(lyapunovs)
         )
     return datasets
 

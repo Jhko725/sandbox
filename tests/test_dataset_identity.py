@@ -69,7 +69,7 @@ def training_view(
 def reversed_dataset(dataset: TimeSeriesDataset) -> TimeSeriesDataset:
     """Another dataset of the same shape: the trajectories of `dataset` in reverse
     order."""
-    return replace(dataset, t=dataset.t[::-1].copy(), u=dataset.u[::-1].copy())
+    return replace(dataset, u=dataset.u[::-1].copy())
 
 
 @given(noise_level=st.floats(min_value=0.0, max_value=1.0), seed=_SEEDS)
@@ -132,13 +132,14 @@ def test_noise_of_the_first_trajectories_does_not_depend_on_their_count(
     clean: TimeSeriesDataset, data: st.DataObject
 ):
     """A view of the first `n` trajectories holds the first `n` trajectories of the
-    view of all of them, noise included, under one standardization."""
+    view of all of them, noise included, under one standardization, at the same
+    times."""
     count = data.draw(st.integers(min_value=1, max_value=len(clean) - 1))
     seed = data.draw(_SEEDS)
     every = training_view(clean, noise_seed=seed)
     first = replace(every, num_trajectories=count)
 
-    np.testing.assert_array_equal(first.t, every.t[:count])
+    np.testing.assert_array_equal(first.t, every.t)
     np.testing.assert_array_equal(first.noisy, every.noisy[:count])
 
 
@@ -148,7 +149,18 @@ def test_view_arrays_cannot_be_written(clean: TimeSeriesDataset):
     view = training_view(clean)
     for array in (view.t, view.clean, view.noisy):
         with pytest.raises(ValueError, match="read-only"):
-            array[0, 0] = 0.0
+            array[0] = 0.0
+
+
+def test_dataset_arrays_cannot_be_written(clean: TimeSeriesDataset):
+    """A write through the dataset raises, so that the content hash stays the hash of
+    the arrays; the array that the caller passed in can still be written."""
+    u = clean.u.copy()
+    dataset = replace(clean, u=u)
+    for array in (dataset.t, dataset.u):
+        with pytest.raises(ValueError, match="read-only"):
+            array[0] = 0.0
+    u[0] = 0.0
 
 
 @pytest.mark.parametrize("num_trajectories", [0, 9])
@@ -186,15 +198,8 @@ def test_a_dataset_survives_a_write_and_a_load(
     np.testing.assert_array_equal(loaded.lyapunovs, clean.lyapunovs)
 
 
-def test_to_hdf5_raises_on_what_the_file_cannot_store(
-    clean: TimeSeriesDataset, tmp_path: Path
-):
-    """A dataset whose trajectories have different times, or that has no period, is
-    not written."""
-    shifted = clean.t.copy()
-    shifted[1] += 1.0
-    with pytest.raises(ValueError, match="different times"):
-        replace(clean, t=shifted).to_hdf5(tmp_path / "shifted.hdf5")
+def test_to_hdf5_raises_without_a_period(clean: TimeSeriesDataset, tmp_path: Path):
+    """A dataset that has no period is not written, since the file stores one."""
     with pytest.raises(ValueError, match="stores a period"):
         replace(clean, period=None).to_hdf5(tmp_path / "no_period.hdf5")
 

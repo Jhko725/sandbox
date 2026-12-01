@@ -74,10 +74,10 @@ class DatasetView:
             return len(self.dataset)
         return self.num_trajectories
 
-    @cached_property
-    def t(self) -> Float[np.ndarray, "samples time"]:
-        """The times of each trajectory of the view."""
-        return _read_only(self.dataset.t[: self._count])
+    @property
+    def t(self) -> Float[np.ndarray, " time"]:
+        """The times, which the trajectories of the view share."""
+        return self.dataset.t
 
     @cached_property
     def clean(self) -> Float[np.ndarray, "samples time dim"]:

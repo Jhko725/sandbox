@@ -282,7 +282,7 @@ class _Hold(AbstractDynamicsModel, strict=True):
 
 def _segment_loader() -> SegmentLoader:
     """A loader without a neighbor table, over two trajectories of zeros."""
-    t = np.tile(np.linspace(0.0, 0.9, 10), (2, 1))
+    t = np.linspace(0.0, 0.9, 10)
     u = np.zeros((2, 10, _DIM))
     return cast(SegmentLoader, SegmentLoader(t, u, _SEGMENT_LENGTH, FullBatching()))
 

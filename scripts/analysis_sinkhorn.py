@@ -39,7 +39,7 @@ def main(cfg: DictConfig) -> None:
         noise_seed=0,
     )
     idx_long = np.asarray([1, 10, 100, 1000, 10000]) - 1
-    t_long = view_test.t[0, idx_long]
+    t_long = view_test.t[idx_long]
     u_long_batch = view_test.noisy[:, idx_long]
     del view_test
 
