@@ -50,30 +50,42 @@ def evolve_neighborhood(
     `ValueError` when `method` is not one of the three names, or when it is a method
     of the variational equations and `model` is not an `AbstractVectorFieldModel`.
     """
-    match method:
-        case "second_order" | "first_order":
-            if not isinstance(model, AbstractVectorFieldModel):
-                raise ValueError(
-                    f"The evolution method {method!r} needs a model of class "
-                    f"AbstractVectorFieldModel, got {type(model).__name__}."
-                )
-            order = 2 if method == "second_order" else 1
-            return _solve_variational(model, ts, center0, neighbors0, order)
-        case "exact":
-            states = exact_neighbor_solve(
-                model, ts, jnp.concatenate((center0[None], neighbors0), axis=0)
-            )
-            return states[:, 0], states[:, 1:]
-        case _:
-            raise _unknown_method(method)
+    required = required_model_class(method)
+    if not isinstance(model, required):
+        raise ValueError(
+            f"The evolution method {method!r} needs a model of class "
+            f"{required.__name__}, got {type(model).__name__}."
+        )
+    if method == "exact":
+        states = exact_neighbor_solve(
+            model, ts, jnp.concatenate((center0[None], neighbors0), axis=0)
+        )
+        return states[:, 0], states[:, 1:]
+    order = 2 if method == "second_order" else 1
+    # The cast is type-level only: the check above is against the class that
+    # `required_model_class` gives for the two methods of the variational equations.
+    vector_field_model = cast(AbstractVectorFieldModel, model)
+    return _solve_variational(vector_field_model, ts, center0, neighbors0, order)
 
 
-def _model_requirement(method: str) -> type[AbstractDynamicsModel]:
-    """The model class that the evolution method `method` accepts.
+def required_model_class(method: str) -> type[AbstractDynamicsModel]:
+    """The model class that the evolution method `method` needs.
+
+    `evolve_neighborhood` checks its model against it, and `Loss` reads it to report an
+    unsuitable model before training starts.
+
+    **Arguments:**
+
+    - `method`: `"second_order"`, `"first_order"` or `"exact"`.
+
+    **Returns:**
+
+    `AbstractVectorFieldModel` for the two methods of the variational equations, whose
+    vector field they expand, and `AbstractDynamicsModel` for `"exact"`.
 
     **Raises:**
 
-    `ValueError` when `method` is not one of the three names of `evolve_neighborhood`.
+    `ValueError` when `method` is not one of the three names.
     """
     match method:
         case "second_order" | "first_order":
@@ -81,15 +93,10 @@ def _model_requirement(method: str) -> type[AbstractDynamicsModel]:
         case "exact":
             return AbstractDynamicsModel
         case _:
-            raise _unknown_method(method)
-
-
-def _unknown_method(method: str) -> ValueError:
-    """The error for an evolution method that `evolve_neighborhood` does not know."""
-    return ValueError(
-        f"Unknown evolution method {method!r}; expected 'second_order', "
-        "'first_order' or 'exact'."
-    )
+            raise ValueError(
+                f"Unknown evolution method {method!r}; expected 'second_order', "
+                "'first_order' or 'exact'."
+            )
 
 
 def _solve_variational(

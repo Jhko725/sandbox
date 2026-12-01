@@ -9,7 +9,7 @@ from jaxtyping import Array, Float
 from neighborwatch.data.loaders import Batch, SegmentLoader
 from neighborwatch.models import AbstractDynamicsModel
 
-from .evolution import _model_requirement
+from .evolution import required_model_class
 from .prediction import rollout
 from .terms import AbstractTerm
 
@@ -67,7 +67,7 @@ class Loss(eqx.Module):
                 f"term needs neighbors; needed: {needed}, given: {given}."
             )
         if evolution is not None:
-            _model_requirement(evolution)
+            required_model_class(evolution)
         if neighbor_rollout_length is not None and neighbor_rollout_length < 1:
             raise ValueError(
                 f"neighbor_rollout_length must be at least 1, got "
@@ -142,7 +142,7 @@ class Loss(eqx.Module):
                 f"times, and the loader yields {loader.neighbor_rollout_length}"
             )
         if self.evolution is not None:
-            requirement = _model_requirement(self.evolution)
+            requirement = required_model_class(self.evolution)
             if not isinstance(model, requirement):
                 problems.append(
                     f"term {name!r} needs neighbors evolved by "
