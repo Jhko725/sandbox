@@ -26,7 +26,7 @@ dependencies = [
     "numpy>=2.3.2",
     "omegaconf>=2.3.0",
     "optax>=0.2.5",
-    "orbax-checkpoint>0.5.0",
+    "orbax-checkpoint>=0.12.4",
     "ott-jax>=0.5.1",
     "scikit-learn>=1.7.2",
     "scipy>=1.16.1",
@@ -50,7 +50,8 @@ packages = ["src/neighborwatch"]
 # tomllib. Ruff's D and C901 rules (per-file-ignores below) cannot read it and carry a
 # copy. Everything else is importable and otherwise untouched until a later branch
 # rewrites or deletes it; a module joins this list in the branch that rewrites it. A
-# listed path that does not exist yet is skipped.
+# listed path that does not exist yet is skipped. `training` lists its new files one by
+# one, since `base.py` and `vanilla.py` stay outside until the branch `runner` deletes them.
 [tool.neighborwatch]
 clean = [
     "tests",
@@ -62,6 +63,9 @@ clean = [
     "src/neighborwatch/losses",
     "src/neighborwatch/neighborhood",
     "src/neighborwatch/transforms",
+    "src/neighborwatch/training/checkpoint.py",
+    "src/neighborwatch/training/loggers.py",
+    "src/neighborwatch/training/schedules.py",
 ]
 
 [tool.ruff]
@@ -91,7 +95,7 @@ convention = "google"  # the section parser; only the selected D rules run
 [tool.ruff.lint.per-file-ignores]
 # The D and C901 rules apply to the clean scope only (R6): everything outside it is
 # exempt. This pattern copies the `clean` list above, which ruff cannot read.
-"!{tests/**,scripts/checks/**,scripts/docs/**,src/neighborwatch/continuous/**,src/neighborwatch/models/**,src/neighborwatch/data/**,src/neighborwatch/losses/**,src/neighborwatch/neighborhood/**,src/neighborwatch/transforms/**}" = ["D", "C901"]
+"!{tests/**,scripts/checks/**,scripts/docs/**,src/neighborwatch/continuous/**,src/neighborwatch/models/**,src/neighborwatch/data/**,src/neighborwatch/losses/**,src/neighborwatch/neighborhood/**,src/neighborwatch/transforms/**,src/neighborwatch/training/checkpoint.py,src/neighborwatch/training/loggers.py,src/neighborwatch/training/schedules.py}" = ["D", "C901"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "dataclasses.replace".msg = "use copy.replace (Python 3.13, this project's floor)"
