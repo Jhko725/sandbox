@@ -79,7 +79,7 @@ scripts/
 
 tests/       one file per contract (test_vector_field, test_models,
              test_dataset_identity, test_neighbor_selection, test_neighbor_cache,
-             test_losses), test_lyapunov, test_training_bridge and
+             test_neighbor_draws, test_losses), test_lyapunov, test_training_bridge and
              test_data_generation (slow), test_check_changes, test_imports,
              test_metrics_statistical, oracles.py, helpers.py, conftest.py
 notebooks/   analysis/ · datasets/ · evaluation/ · visualization/ · prototyping/

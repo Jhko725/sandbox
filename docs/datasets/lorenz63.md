@@ -65,8 +65,9 @@ The system is `neighborwatch.continuous.Lorenz63` at its default parameters
   the same in the three files.
 - The Lyapunov spectrum of a split is estimated over `t_max: 400.0` at a step of `0.2`
   and averaged over its trajectories, by `calculate_lyapunov`
-  (`src/neighborwatch/analysis/lyapunov.py`), which solves at `rtol = atol = 1e-7`.
-- Every other solve uses `rtol: 1e-8` and `atol: 1e-10`.
+  (`src/neighborwatch/analysis/lyapunov.py`).
+- Every solve, that of the Lyapunov spectrum included, uses `rtol: 1e-8` and
+  `atol: 1e-10` with no bound on the number of steps.
 
 The files hold clean trajectories; noise is added at training time. Training reads
 `noise_std_relative: 0.0` and `noise_seed: 0` from

@@ -1,7 +1,7 @@
 ---
 type: decision
 status: amended
-updated: 2026-12-01
+updated: 2026-12-02
 id: ADR-0005
 sources:
   - "../plans/2026-12-01-contracts.md"
@@ -32,7 +32,7 @@ A loss is `Loss(terms, default_weights, evolution, neighbor_rollout_length)`, an
 - **One prediction per batch.** `rollout` builds a `Prediction` once: the centers, the neighbors evolved by the chosen method of neighborhood evolution, the neighbors solved exactly when a term asks for them, and the model's Jacobians at the first states when a term asks for them. Under the exact neighbor solve, the two neighbor arrays are one array.
 - **Terms.** A term is a pure function of the prediction and the batch that returns a scalar. `AbstractTerm` gives the needs of a term on the predicted centers: no neighbors, no exactly solved neighbors, no Jacobians, and any model. A term overrides only what differs. The terms are `TrajectoryTerm`, `NeighborhoodTerm`, `UnconditionalRegularization`, `ConditionalRegularization` and `JacobianMatchingTerm(system)`, which takes the true system and computes its target by `analysis.jacobian.jacobian`.
 - **Weights.** `loss(model, batch, weights=None)` returns the total, which is the sum of weight times value over the terms, and the values by term name. The weights default to `default_weights` and can be passed at the call.
-- **Neighborhood evolution.** `evolve_neighborhood(model, ts, center0, neighbors0, *, method)` advances a center and its neighbors over the neighbor rollout. It dispatches in its body on the method name: `"second_order"` and `"first_order"` solve the variational equations (ADR-0002), and `"exact"` is the exact neighbor solve. Another name raises. The method is chosen on the loss and not inside a discrepancy.
+- **Neighborhood evolution.** `evolve_neighborhood(model, ts, center0, neighbors0, *, method)` advances a center and its neighbors over the neighbor rollout. It dispatches in its body on the method name: `"second_order"` and `"first_order"` solve the variational equations (ADR-0002), and `"exact"` is the exact neighbor solve. Another name raises. `required_model_class(method)` gives the model class that a method needs, and both `evolve_neighborhood` and `Loss.check` read it, so that class is stated once. The method is chosen on the loss and not inside a discrepancy.
 - **Discrepancies.** `NeighborhoodTerm` takes a neighborhood discrepancy, which receives the predicted and the observed neighbors and centers at one time. The kinds are `MMDDiscrepancy` and `PairedDisplacementDiscrepancy`.
 - **The check.** `Loss.check(model, loader)` raises, naming the term, when the loader yields no neighbors that a term needs, or when the model lacks a rung that a term or the evolution method needs. The training script calls it before training.
 
@@ -61,3 +61,4 @@ A loss is `Loss(terms, default_weights, evolution, neighbor_rollout_length)`, an
 
 - 2026-12-01, `contracts`: accepted. Joon settled the terms, the shared prediction, the weights at the call and the separate evolution of the neighborhood in design rounds 5 to 7 (plan, decisions 10.11 to 10.13).
 - 2026-12-01, `contracts`, round 2: amended after Joon's review of round 1. The evolution of a neighborhood became one function that dispatches on a name, `AbstractTerm` gained concrete defaults, and `JacobianMatchingTerm` takes the true system (plan of round 2, decisions 10.7 to 10.9).
+- 2026-12-02, `contracts`, round 3: amended after Joon's review of round 2. `_model_requirement` became the public `required_model_class`, and `evolve_neighborhood` checks its model against it. Joon considered a strategy class for each method and left it until a fourth method asks for one.

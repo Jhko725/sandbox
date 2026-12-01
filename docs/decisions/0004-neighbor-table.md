@@ -1,7 +1,7 @@
 ---
 type: decision
 status: amended
-updated: 2026-12-01
+updated: 2026-12-02
 id: ADR-0004
 sources:
   - "../plans/2026-12-01-contracts.md"
@@ -32,14 +32,14 @@ sources:
 
 `build_neighbor_table(u, settings, *, key, chunk_size)` turns the noisy standardized training set into a `NeighborTable`, in four steps.
 
-- **The noise level.** `estimate_noise_level` takes second differences along time, divided by the square root of 6, and scales them by the median absolute deviation times 1.4826. The estimate from third differences is stored with it as a check.
-- **The radii.** The inner radius is `inner_multiplier` (8) times the noise estimate. The outer radius is the radius at which the annulus holds `outer_fraction` (0.05) of the points on average over all centers. `find_outer_radius` locates it with two histogram passes of `radius_bins` (1024) bins each, so the bin count sets the resolution of the radius.
+- **The noise level.** `estimate_noise_level(u, order=2)` takes second differences along time, divided by the square root of 6, and scales them by the median absolute deviation times 1.4826. The function takes the order of the difference as a keyword; the tests compare the estimates at order 2 and at order 3, and nothing else reads the order 3.
+- **The radii.** The inner radius is `inner_multiplier` (8) times the noise estimate. The table stores the radii and not the estimate, which is the inner radius divided by the multiplier. The outer radius is the radius at which the annulus holds `outer_fraction` (0.05) of the points on average over all centers. `find_outer_radius` locates it with two histogram passes of `radius_bins` (1024) bins each, so the bin count sets the resolution of the radius.
 - **The search.** Squared distances from each center to all points are computed in JAX. Every point is a center and a candidate. Points of the same trajectory within the Theiler window (50 steps, half a period) of a center are excluded.
 - **The table.** `indices` has `max_neighbors` (256) slots per center, into the flattened training set, and `counts` has the number of valid slots. The strategy `annulus` stores a uniform random subset of the annulus, drawn with the key; the strategy `nearest` stores the nearest points between the two radii. Both stay until one training comparison decides, and the other is then deleted.
 
 `SelectionSettings` holds every setting that changes the table, `radius_bins` among them, and the module has no tuning constant. `chunk_size` is a keyword of the functions and not a setting: it is the number of centers whose distances are held at once, and the table does not depend on it. The histogram is a `vmap` over the centers of a chunk and a `scan` over the chunks, and the search maps one center with `jax.lax.map`.
 
-A table saves and loads itself. `NeighborTable.save(path, *, u_hash)` writes an `.npz` file with a hash of the array the table was built from, and `NeighborTable.load(path, *, u_hash)` raises when the stored hash differs. `load_or_build_table` caches the table under a directory named by `SelectionSettings.cache_key(view, *, key)`. That key is a digest of the view's digest, every field of the settings and `SELECTOR_VERSION`, and under the strategy `annulus` also of the data of the PRNG key. `validation_table` builds the table of another split with the radii and the noise estimates of the training table. Both functions are in `neighborhood/selection.py`.
+A table saves and loads itself. `NeighborTable.save(path, *, u_hash)` writes an `.npz` file with a hash of the array the table was built from, and `NeighborTable.load(path, *, u_hash)` raises when the stored hash differs. `load_or_build_table` caches the table under a directory named by `SelectionSettings.cache_key(view, *, key)`. That key is a digest of the view's digest, every field of the settings and `SELECTOR_VERSION`, and under the strategy `annulus` also of the data of the PRNG key. `validation_table` builds the table of another split with the radii of the training table. Both functions are in `neighborhood/selection.py`.
 
 `SegmentLoader` draws the neighbors of a batch from the table. A stored neighbor is eligible when its trajectory has enough later points for the neighbor rollout. A center is valid when it has at least `num_neighbors` eligible neighbors, and the draw takes that many distinct eligible slots with a key that `init(key)` receives. The loader yields one `Batch` record for every method: `ts`, `centers`, `neighbors` or `None`, and `valid`.
 
@@ -49,7 +49,7 @@ A table saves and loads itself. `NeighborTable.save(path, *, u_hash)` writes an 
 - The draws of two runs differ when their keys differ, and no key is built at import (rule R12).
 - Under `annulus` each model seed builds and caches its own table, and the spread of a result over seeds includes the stored subset. Under `nearest` the key changes nothing, and every seed reads one table.
 - A change of `radius_bins` names another cache entry; a change of `chunk_size` does not.
-- `SELECTOR_VERSION` is 2, and the digest of a view changed with ADR-0003, so no table cached before round 2 is read.
+- `SELECTOR_VERSION` is 3 since round 3, when the stored file lost its noise fields, and the digest of a view changed with ADR-0003, so no table cached before round 3 is read.
 - The batch stream differs from the old loader's, so the loss histories recorded on `prune-and-fold` are not reproduced.
 - Building the table costs time quadratic in the number of points: about 8 s for 10,000 points in 54 dimensions on a 14-core CPU in the runs of round 2. It is not timed on a GPU.
 - The efficient method is two numbers in its method file, 64 centers and 31 neighbors, which a test compares with the batch size of Vanilla.
@@ -62,6 +62,7 @@ A table saves and loads itself. `NeighborTable.save(path, *, u_hash)` writes an 
 - **Truncate candidates when the table is built.** Each rollout length would need its own table.
 - **Reserve a fixed future for every neighbor.** The reserve is wrong once a rollout exceeds it.
 - **A spline fit for the noise level.** It has a smoothing parameter; the difference estimate has none and recovered 1% and 10% noise on Lorenz63 to within 3% in the planning round.
+- **Both noise estimates in the table, as a record `NoiseLevel`.** *Superseded* on 2026-12-02: nothing outside the tests read the third-order estimate or the spread of the two, and `validation_table` rebuilt the record only to pass it through. Joon may revive the comparison for sparser datasets.
 - **A cache keyed by the dataset name.** It returns a table for data with another noise level or seed.
 - **A cache key without the PRNG key.** *Superseded* on 2026-12-01: under `annulus` a run with another model seed read the table that the first seed had built.
 - **The PRNG key in the cache key under every strategy.** Under `nearest` the key changes nothing, and it would force a rebuild for each seed.
@@ -73,3 +74,4 @@ A table saves and loads itself. `NeighborTable.save(path, *, u_hash)` writes an 
 
 - 2026-12-01, `contracts`: accepted. Joon settled the noise estimate, the two strategies, the Theiler window, the table, the search and the cache in design rounds 4 to 10 (plan, decisions 10.4 to 10.10 and 10.22).
 - 2026-12-01, `contracts`, round 2: amended after Joon's review of round 1. `radius_bins` became a setting and `chunk_size` a keyword, the search lost its own chunking, the table gained `save` and `load`, the cache key became a method that reads the PRNG key under `annulus`, and `neighborhood/cache.py` was deleted (plan of round 2, decisions 10.18, 10.21 and 10.22).
+- 2026-12-02, `contracts`, round 3: amended after Joon's review of round 2. The noise estimate became one number at a given order, the table lost its noise fields, `load_or_build_table` lost the builder that only a test passed, and `SELECTOR_VERSION` became 3 (Joon's decisions of 2026-12-02 in the session; change document, *Design*).

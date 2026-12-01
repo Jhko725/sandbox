@@ -1,7 +1,7 @@
 ---
 type: roadmap
 status: current
-updated: 2026-12-01
+updated: 2026-12-02
 sources:
   - "plans/2026-11-30-conventions.md"
   - "docs/roadmap.md of the branch docs-conventions at 5b78193"
@@ -88,6 +88,10 @@ its units are numbered from 0 again. [unconfirmed]
 | 7 | Neighbor selection without module constants and without its own chunking |
 | 8 | Table input and output as methods; the cache key with the PRNG key |
 | 9 | Write the documents of the round, run the full tier, then stop for Joon's review |
+
+Round 3 applies Joon's review of round 2 (`79f5d0e`). Joon settled its design in the
+session of 2026-12-02, so it has no plan document: its decisions are in the *Design* of
+the [change document](changes/2026-12-01-contracts.md), and its items are in *Done*.
 
 ## Branch 4: `runner`
 
@@ -230,3 +234,10 @@ ICML, Joon also decides here whether WP-NODE is ported as a further baseline.
 | 2026-12-01 | `contracts` | Round 2, unit 7: `radius_bins` as a selection setting, `chunk_size` as a keyword, and a search without its own chunking | [`changes/2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) |
 | 2026-12-01 | `contracts` | Round 2, unit 8: `NeighborTable.save` and `load`, `SelectionSettings.cache_key` with the PRNG key under `annulus`; `neighborhood/cache.py` deleted | [`changes/2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) |
 | 2026-12-01 | `contracts` | Round 2, unit 9: the documents of the round, with ADR-0002 to ADR-0005 amended | [`changes/2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) |
+| 2026-12-02 | `contracts` | Round 3: `calculate_lyapunov` and `one_step_jacobian` take a required `SolverConfig` | [`changes/2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) |
+| 2026-12-02 | `contracts` | Round 3: one time axis and read-only arrays in `TimeSeriesDataset`, and `generate_ode_dataset` from states on the attractor, used by the generation script and the tests | [`changes/2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) |
+| 2026-12-02 | `contracts` | Round 3: `DatasetView` without `_read_only` | [`changes/2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) |
+| 2026-12-02 | `contracts` | Round 3: `required_model_class` as the one statement of the model class of an evolution method | [`changes/2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) |
+| 2026-12-02 | `contracts` | Round 3: `estimate_noise_level` at a given order, a `NeighborTable` without noise fields, `SELECTOR_VERSION` 3 | [`changes/2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) |
+| 2026-12-02 | `contracts` | Round 3: the neighbor tests in two files, three tests removed, `misc.py` deleted | [`changes/2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) |
+| 2026-12-02 | `contracts` | Round 3: the documents of the round, with ADR-0003 to ADR-0005 amended | [`changes/2026-12-01-contracts.md`](changes/2026-12-01-contracts.md) |

@@ -1,6 +1,6 @@
 ---
 type: change
-status: in-progress
+status: landed
 updated: 2026-12-02
 sources:
   - "../plans/2026-12-01-contracts.md"
@@ -58,6 +58,27 @@ Round 2 changed no value that a loss computes and no neighbor table at the defau
 settings (*Tests*). It did change every cache key of a neighbor table, and a stored
 file without a content hash no longer loads, so the stored data must be regenerated
 before `train_baselines.py` runs on them (*Open issues*).
+
+**Round 3** applies Joon's review of round 2 (`79f5d0e`). Joon settled its design in the
+session of 2026-12-02, and the round has no plan document. It changed the following,
+and ADR-0003 to ADR-0005 are amended to the present design.
+
+- **A dataset has one time axis and read-only arrays.** The trajectories share `t`,
+  and a write through the dataset raises. `generate_ode_dataset` solves from states
+  on the attractor, and the generation script and the tests both call it.
+- **No function holds solver settings of its own.** `calculate_lyapunov` and
+  `one_step_jacobian` take a required `SolverConfig`.
+- **The noise estimate is one number,** at an order that the caller names, and the
+  neighbor table stores its radii and no noise.
+- **The model class of an evolution method is stated once,** by
+  `required_model_class`.
+- **The tests lost three tests of little content,** the neighbor tests are two files,
+  and `misc.py` is removed.
+
+Round 3 changed no neighbor table and no state of a test dataset (*Tests*). It did
+change every content hash, and with it the noise of every view, and every cache key
+of a neighbor table. No stored file carried a hash yet, so the regeneration that round
+2 already asked for covers the change.
 
 ## Design
 
@@ -470,6 +491,83 @@ table cached before the round is not read, since `SELECTOR_VERSION` is 2 and the
 of a view changed. A stored file without a content hash does not load. A file that the
 new script writes carries one period for its three splits.
 
+**Round 3.** The paragraphs from here to *Bugs fixed* are about round 3. Joon made every
+decision below in the session of 2026-12-02, in answer to numbered questions, so none
+carries the unconfirmed marker.
+
+**The method core (R1).** Three commits by Claude touch it, on Joon's word in that
+session that Claude makes these edits.
+
+- **`b583315`** removes one trailing space from the docstring that Joon added to
+  `continuous/variational.py`.
+- **`00124d3`** renames `_model_requirement` to `required_model_class` in
+  `losses/evolution.py` and has `evolve_neighborhood` check its model against it.
+  `losses/loss.py` and `losses/__init__.py` follow the name.
+- **`be9d8b8`** rewrites `estimate_noise_level` in `neighborhood/noise.py`, removes
+  the noise fields of `NeighborTable`, and removes the arguments `noise` and `build`
+  in `neighborhood/selection.py`.
+
+No commit changes what a loss or the neighbor selection computes. The tables of the
+fixture are equal before and after (*Tests*).
+
+**The dataset.**
+
+- **One time axis.** `TimeSeriesDataset.t` has the shape `[time]`. The rejected design
+  kept a copy of the times per trajectory, which the file never stored and `to_hdf5`
+  refused to write when the copies differed. The cost is that a dataset whose
+  trajectories have different times cannot be represented.
+- **Read-only views.** The dataset stores views of `t` and `u` with the write flag
+  off, without a copy, and the caller's arrays keep their flag. The rejected design
+  left the dataset writable and had `DatasetView` copy its arrays through `_read_only`,
+  so a write to `dataset.u` left the content hash stale. `view.clean` is read-only
+  because NumPy's view of a JAX array is, which a test checks.
+- **A map-style dataset.** `__len__`, `__getitem__` and `trajectory_length` stay, on
+  Joon's word. The class has no `Sequence` base class, which would add `index`, `count`
+  and `__contains__` over tuples of arrays.
+- **`generate_ode_dataset` without a burn-in.** The generation script needs the
+  burned-in states before it knows the times, because the period is estimated from
+  them. A function that ran the burn-in itself could therefore not serve the script,
+  and each of the two callers now runs its burn-in as one call of `solve_ode_batch`.
+- **`Standardization` keeps writable leaves** (*Open issues*).
+
+**Solver settings.** `calculate_lyapunov` and `one_step_jacobian` take a required
+`SolverConfig`. The rejected design was a default config in the signature, under which
+the generation script ignored the tolerances of its system file. `analysis_lyapunov.py`
+names the tolerances of the system files, so that the spectrum of a model and the stored
+spectrum of the system are computed alike; the rejected choice was the model's own
+`solver`.
+
+**The model class of an evolution method.** `required_model_class` is public because
+`losses/loss.py` reads it. Joon considered one strategy class per method, which would
+hold the computation and the requirement together, and left it until a fourth method
+asks for it: round 2 had just removed `Propagation` and its registry.
+
+**The noise estimate.**
+
+- **One number at an order.** `estimate_noise_level(u, *, order)` replaces the record
+  `NoiseLevel`. The order is a required keyword, and `build_neighbor_table` passes 2.
+  The rejected alternatives were a default of 2 and a field of `SelectionSettings`,
+  which nothing varies yet.
+- **`np.diff`.** The rejected alternative was a loop over the binomial coefficients
+  that reproduces the arithmetic of the code before bit for bit. On the fixture the
+  estimate at order 2 is bit-equal anyway, and the one at order 3 moves by a relative
+  1.8e-15 (*Tests*).
+- **No noise in the table.** The estimate of a training table is its inner radius
+  divided by the inner multiplier. An optional field was rejected: a `None` leaf does
+  not survive `np.savez` with `allow_pickle=False`.
+- **The comparison of two orders lives in the tests.** Joon may revive it in the
+  package for sparser datasets.
+
+**The tests.** `test_standardization_of_its_own_source` asserted the zero mean of
+standardized data, which no test asserts now; its other assertions are covered by the
+law of the noisy variance, the test of the statistics source and the new round-trip
+law. `load_or_build_table` lost the parameter `build`, which existed for one test.
+
+**Whether round 3 can be undone.** Each commit reverts alone in the reverse order of
+the commits. Two changes outlast a revert once the data are regenerated: the content
+hash of a file is the hash of one time axis and the states, and a neighbor table is
+cached under `SELECTOR_VERSION` 3.
+
 ## Bugs fixed
 
 None so far.
@@ -618,7 +716,40 @@ then 7.4 s after it; the first call of each pair compiles.
 arrays once per center. At `58b119a` the tier of 91 tests takes 31 s under `-n auto`
 and 30 s under `-n 4 --dist loadfile`, at 307 s and 107 s of CPU time.
 
+**Round 3.** The baseline at `79f5d0e`, run in the session on 2026-12-02: the fast tier
+gives `94 passed` and `tests/test_data_generation.py` gives `5 passed`. `just check`
+failed there on a trailing space and on the order of two imports, which commit
+`b583315` fixes.
+
+**The full tier of round 3,** run once at `16e4d70` on 2026-12-02: `uv run just test
+default` gives `95 passed`, `uv run just test-slow` gives `9 passed`, and
+`uv run just check` exits 0. The documents commit after it changes no code. The count
+moves from 94 to 95 by one test of the dataset's read-only arrays, three cases of the
+noise estimate that raise, and the round-trip law of `Standardization`, less the two
+standardization tests, the context-length test and the merged test of the draws.
+
+**The comparisons of round 3,** by scratch scripts that are not committed. Each dumps
+arrays at `79f5d0e` and again after a commit, and compares them.
+
+| What | Arrays | Result |
+|---|---|---|
+| The states of `lorenz63_dataset` at the four sizes that the tests use, across `47aa5c7` | 4 | bit-equal |
+| `view.clean` of 6 of 8 trajectories at a noise level of 0.1 and the seed 7, across `47aa5c7` and `9401277` | 1 | bit-equal |
+| `view.noisy` of the same view, across `47aa5c7` | 1 | differs, because the content hash changed; it equals `clean` plus the noise drawn with the content hash of the tiled times |
+| `view.noisy`, across `9401277` | 1 | bit-equal |
+| The tables of `build_neighbor_table` under `annulus` and `nearest` on the 4 × 1000 × 3 fixture: indices, counts and both radii, across `be9d8b8` | 8 | equal |
+| The noise estimates on that fixture, across `be9d8b8` | 2 | order 2: 0.010491080075377612, bit-equal; order 3: 0.009874614318211676 before and 0.009874614318211659 after, a relative 1.8e-15 |
+
+**The new test of the read-only arrays** failed when the line that clears the write
+flag was replaced by `pass`, and passes with it.
+
+**Not run.** `analysis_lyapunov.py` and `analysis_sinkhorn.py` import after their
+edits, and neither ran, since the clone has no stored data and no checkpoint.
+
 ## Open issues
+
+Round 3 closed one issue of round 2: the Lyapunov spectra of the stored data are now
+solved at the tolerances of the system file.
 
 Round 2 closed three issues of round 1: the cache key now reads the PRNG key under
 `annulus`, the `key` of `lyapunov_nonlinear` has no default, and the generation script
@@ -632,10 +763,6 @@ Open for Joon's decision:
   raises on a file without a content hash (decision 10.15). Joon regenerates the files
   after the merge (decision 10.20) and then runs 100 steps of each method once
   (decision 10.23; the row of [`verification.md`](../verification.md)).
-- **The tolerances of the stored Lyapunov spectra.** The script now uses
-  `calculate_lyapunov` at `rtol = atol = 1e-7`, looser than the `1e-8` and `1e-10` of
-  the system files. The plan asked for that function; whether it should take the
-  system's `SolverConfig` is open. [unconfirmed]
 - **`lyapunov_gr` over a long span.** The comparison of unit 2 misses the plan's 1e-12
   over a span of 20 on Lorenz63 (*Tests*). The reading that this is amplified rounding
   is the orchestrator's. [unconfirmed]
@@ -645,6 +772,19 @@ Open for Joon's decision:
 - **`radius_bins` as a float.** `SelectionSettings` rejects a value below 2 and accepts
   `1024.0`, which gives a cache key of its own for the same table.
 
+- **Two names for one idea.** A term's property is `AbstractTerm.model_requirement`,
+  and the function of an evolution method is `required_model_class`. Joon found the
+  first name too generic on the function; whether the property follows is his.
+- **`Standardization` has writable leaves.** `mean` and `scale` enter the digest of a
+  view, and a write to either would leave the digest stale. Joon left them, since
+  only the standardization and the digest read them.
+- **`tests/test_check_changes.py` under an exported author.** Its one test fails when
+  `GIT_AUTHOR_NAME` is exported as Claude's, because the variable overrides the
+  `user.name` that the test sets for each commit. `just check` is run that way in a
+  local clone, and the tests are not, so the tier is unaffected.
+- **The evidence cell of finding F14** cites `load_view` in `data/identity.py`, which
+  round 2 removed. It is left as the record of what was found.
+
 Open because the work belongs elsewhere:
 
 - **The exact neighbor solve under the second-order variational equations.** The
@@ -652,8 +792,9 @@ Open because the work belongs elsewhere:
   `exact` shares the solve.
 - **The time to build a table on a GPU** is not measured. The first run on stored data
   records it (decision 10.23).
-- **`neighborhood/selection.py` has 600 lines,** the limit of `check-docstrings`. The
-  next addition to it needs a split, which is Joon's to design.
+- **`neighborhood/selection.py` has 580 lines** after round 3, and the limit of
+  `check-docstrings` is 600. A larger addition to it needs a split, which is Joon's to
+  design.
 - **The annulus against the nearest strategy** is decided by the exit check of the
   branch `runner`; both are in the code until then.
 - **`period_from_average_power_spectrum`** fails with a `TypeError` from an empty list
@@ -836,11 +977,11 @@ Open because the work belongs elsewhere:
 
 | Change | Thoughts | Modifications |
 |---|---|---|
-| `docs/changes/2026-12-01-contracts.md` — status `in-progress`; this round opened. | | |
-| `docs/index.md` — this document `in-progress` again. | | |
-| `docs/architecture.md` — the module of `DatasetView` is named `view`, after the rename of `79f5d0e`. With `misc.py` deleted: its line is removed from the module map, and the line of `io.py` names `load_experiment`. | | |
+| `docs/changes/2026-12-01-contracts.md` — status `in-progress`; this round opened. The rows of this round. The documents commit: status `landed`; *Summary*, *Design*, *Tests* and *Open issues* gain round 3, and the open issue on the tolerances of the Lyapunov spectra is removed as closed. | | |
+| `docs/index.md` — this document `in-progress` again. The documents commit: this document `landed`. | | |
+| `docs/architecture.md` — the module of `DatasetView` is named `view`, after the rename of `79f5d0e`. With `misc.py` deleted: its line is removed from the module map, and the line of `io.py` names `load_experiment`. The documents commit: the list of test files names `test_neighbor_draws`. | | |
 | `docs/glossary.md` — the code name of the dataset view is `DatasetView` in `data/view.py`. | | |
-| `docs/datasets/lorenz63.md` — the two citations of `data/identity.py` name `data/view.py`. | | |
+| `docs/datasets/lorenz63.md` — the two citations of `data/identity.py` name `data/view.py`. The documents commit: the Lyapunov spectrum is solved at the tolerances of the system file, as every other solve. | | |
 | `src/neighborwatch/continuous/variational.py` — method core, whitespace only: the trailing space in the docstring that `79f5d0e` added is removed by the `trailing-whitespace` hook. | | |
 | `src/neighborwatch/data/__init__.py` — the imports are sorted by ruff after the rename of `identity.py` to `view.py`. | | |
 | `tests/test_neighbor_cache.py` — the imports are sorted by ruff after the rename. With the single time axis: the three tests of the draws read the number of time points from `view.t.shape[0]`. With the table of four arrays: the two lists of field names lose the noise fields, and `test_second_call_reads_the_cache` counts the builds by a `monkeypatch` of `selection.build_neighbor_table`, in place of the removed parameter `build`. After Joon's row of round 2, the file keeps the cache key, `save` and `load`, the cache and the validation table, at 153 lines from 427. The tests of the loader's draws moved to `tests/test_neighbor_draws.py` with their helpers. `assert_tables_equal` is replaced by `eqx.tree_equal`, which compares dtypes too. `changed_views` is replaced by one changed view, since `tests/test_dataset_identity.py` checks each field of the digest. The fixtures build their view by `training_view`. | | |
@@ -867,3 +1008,7 @@ Open because the work belongs elsewhere:
 | `tests/test_neighbor_draws.py` — new: the tests of the loader's neighbor draws, from `tests/test_neighbor_cache.py`, with `neighbor_loader`, `first_batch`, `point_indices`, `eligible_counts` and `RepeatedSegment`. `test_drawn_neighbors_are_distinct_stored_neighbors` and `test_no_neighbor_starts_near_the_end` are one test, which asserts what both did except the weaker of their two subset checks. | | |
 | `src/neighborwatch/misc.py` — deleted, after Joon's row of round 2: `load_experiment` moved to `io.py`, `predict_batch` moved to its one caller, and the four re-exported metrics had no reader. | | |
 | `src/neighborwatch/io.py` — `load_experiment`, moved in unchanged from `misc.py`, beside `load_model`, which it calls. | | |
+| `docs/decisions/0003-dataset-identity.md` — amended for the single time axis, the read-only arrays and `generate_ode_dataset`, with the two superseded designs and a line of *History*. | | |
+| `docs/decisions/0004-neighbor-table.md` — amended for the noise estimate at a given order, the table without noise fields and `SELECTOR_VERSION` 3, with the superseded design and a line of *History*. | | |
+| `docs/decisions/0005-loss-of-terms.md` — amended for `required_model_class`, with a line of *History*. | | |
+| `docs/roadmap.md` — a paragraph on round 3 under *Branch 3*, and the seven items of the round appended to *Done*. | | |
