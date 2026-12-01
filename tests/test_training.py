@@ -1,5 +1,6 @@
 # From deep_isochron tests/test_training.py at f762816.
-"""The trainer and its service modules: loggers, the checkpointer and the schedule.
+"""The trainer and its service modules: loggers, the checkpointer, the schedule and the
+evaluator.
 
 The trainer: a linear neural ODE fitted to exact solutions of a linear system
 converging with every step logged, two runs giving the same state, a leaf outside
@@ -11,7 +12,11 @@ loggers: `DelayedLogger` forwarding one call late and flushing on ``close``, and
 `PrintLogger` thinning and formatting. The checkpointer: an Orbax round trip of a small
 state with the best and the latest step kept, `best_step` reading the best step from
 the directory, and a missing metric raising `KeyError`. The schedule: `Constant`
-returning its mapping at every step with no state.
+returning its mapping at every step with no state. The evaluator: the trajectory loss
+of a zero vector field as zero on constant data and as the mean of the squared offset
+on offset data, the same trajectory loss for a loss whose own trajectory term counts
+the neighbors, two calls agreeing, and each metric weighted by the valid centers of
+each batch.
 """
 
 import io
@@ -33,6 +38,7 @@ from neighborwatch.data.loaders import Batch
 from neighborwatch.losses import Loss, TrajectoryTerm
 from neighborwatch.models import NeuralODE
 from neighborwatch.training.checkpoint import Checkpointer, OrbaxCheckpointer
+from neighborwatch.training.evaluation import Evaluator
 from neighborwatch.training.loggers import DelayedLogger, ListLogger, PrintLogger
 from neighborwatch.training.schedules import Constant
 from neighborwatch.training.trainer import Trainer
@@ -381,3 +387,90 @@ def test_a_schedule_with_other_names_than_the_loss_raises():
     schedule = cast(Constant, Constant({"other": jnp.asarray(1.0)}))
     with pytest.raises(ValueError, match=r"\['other'\].*\['trajectory'\]"):
         Trainer(optax.adam(0.05), trajectory_loss(), schedule)
+
+
+def offset_batch(
+    x0s: Float[np.ndarray, "batch 2"], offset: Float[np.ndarray, " 2"]
+) -> Batch:
+    """A batch whose centers sit at `x0s` at the first time and at `x0s + offset` at
+    every later time of `_SEGMENT_TIMES`, every center valid, without neighbors."""
+    num_centers = x0s.shape[0]
+    centers = np.repeat(x0s[:, None, :], _SEGMENT_TIMES.size, axis=1)
+    centers[:, 1:] += offset
+    batch = Batch(
+        ts=jnp.asarray(np.tile(_SEGMENT_TIMES, (num_centers, 1))),
+        centers=jnp.asarray(centers),
+        neighbors=None,
+        valid=jnp.ones(num_centers, dtype=bool),
+    )
+    # ty reads an equinox constructor as returning `Module`; type-level only.
+    return cast(Batch, batch)
+
+
+def with_neighbors(batch: Batch, num_neighbors: int) -> Batch:
+    """`batch` with `num_neighbors` neighbors per center over the whole segment, the
+    `k`-th neighbor shifted from its center by `0.1 * (k + 1)` in every coordinate."""
+    shifts = 0.1 * jnp.arange(1, num_neighbors + 1, dtype=batch.centers.dtype)
+    neighbors = batch.centers[:, :, None, :] + shifts[None, None, :, None]
+    return eqx.tree_at(
+        lambda batch_: batch_.neighbors, batch, neighbors, is_leaf=lambda x: x is None
+    )
+
+
+def test_trajectory_loss_of_a_still_model_is_the_offset_squared():
+    """A zero vector field keeps each center at its first point, so on data that are
+    constant along each segment `val/trajectory_loss` is zero, and on data offset by
+    `c` after the first point it is the mean of `c**2`."""
+    x0s = np.random.default_rng(0).normal(size=(4, 2))
+    offset = np.asarray([0.3, -0.5])
+    still = Evaluator(trajectory_loss(), [offset_batch(x0s, np.zeros(2))])
+    shifted = Evaluator(trajectory_loss(), [offset_batch(x0s, offset)])
+    assert still(zero_model())["val/trajectory_loss"] == 0.0
+    np.testing.assert_allclose(
+        shifted(zero_model())["val/trajectory_loss"],
+        (0.3**2 + 0.5**2) / 2,
+        rtol=TOL["trajectory_term"],
+    )
+
+
+def test_trajectory_loss_ignores_the_methods_own_trajectory_term():
+    """`val/trajectory_loss` is the same for a loss with `TrajectoryTerm()` and one
+    with `TrajectoryTerm(include_neighbors=True)`, whose own values differ."""
+    batches = [with_neighbors(batch, 3) for batch in linear_system_batches(2, seed=7)]
+    # ty reads an equinox constructor as returning `Module`; type-level only.
+    with_neighbor_term = cast(
+        Loss,
+        Loss(
+            {"trajectory": TrajectoryTerm(include_neighbors=True)},
+            {"trajectory": 1.0},
+            "exact",
+            _SEGMENT_TIMES.size - 1,
+        ),
+    )
+    plain = Evaluator(trajectory_loss(), batches)(zero_model())
+    efficient = Evaluator(with_neighbor_term, batches)(zero_model())
+    assert plain["val/trajectory_loss"] == efficient["val/trajectory_loss"]
+    assert plain["val/trajectory"] != efficient["val/trajectory"]
+
+
+def test_two_evaluations_of_one_model_agree():
+    """Two calls on the same model return the same metrics, by name."""
+    evaluator = Evaluator(trajectory_loss(), linear_system_batches(2, seed=8))
+    first = evaluator(zero_model())
+    assert set(first) == {"val/trajectory_loss", "val/trajectory", "val/loss"}
+    assert evaluator(zero_model()) == first
+
+
+def test_metrics_are_means_weighted_by_the_valid_centers():
+    """With a batch of 3 centers offset by `a` and one of 1 center offset by `b`, each
+    metric is ``(3 mean(a**2) + mean(b**2)) / 4``, not the mean of the two batch
+    values."""
+    rng = np.random.default_rng(9)
+    batches = [
+        offset_batch(rng.normal(size=(3, 2)), np.asarray([1.0, 0.0])),
+        offset_batch(rng.normal(size=(1, 2)), np.asarray([0.0, 3.0])),
+    ]
+    expected = (3 * (1.0**2 + 0.0**2) / 2 + (0.0**2 + 3.0**2) / 2) / 4
+    metrics = Evaluator(trajectory_loss(), batches)(zero_model())
+    for name in ("val/trajectory_loss", "val/trajectory", "val/loss"):
+        np.testing.assert_allclose(metrics[name], expected, rtol=TOL["trajectory_term"])
