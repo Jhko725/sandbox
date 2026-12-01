@@ -9,10 +9,20 @@ Distances are computed by brute force in JAX, from each center to every point of
 training set. The centers are processed `chunk_size` at a time, so memory grows with
 the chunk size times the number of points and never with the square of the number of
 points. The chunk size is batching only: the table does not depend on it.
+
+`load_or_build_table` stores a training table once per dataset view, selection settings
+and, under `"annulus"`, PRNG key, in `cache_dir/<key>/table.npz`, where `<key>` is
+`SelectionSettings.cache_key`. The file also holds a hash of the array the table was
+built from, so that a reader detects a cache entry that does not belong to its data and
+raises (rule R11). `validation_table` builds the table of another split from the
+training table's radii, for every run, and does not cache it.
 """
 
-from dataclasses import dataclass
+import hashlib
+from collections.abc import Callable
+from dataclasses import dataclass, fields
 from functools import partial
+from pathlib import Path
 from typing import cast
 
 import jax
@@ -20,6 +30,8 @@ import jax.numpy as jnp
 import numpy as np
 from jaxtyping import Array, Float, Int, PRNGKeyArray
 
+from ..data.identity import DatasetView
+from ..utils.hashing import hash_arrays
 from .noise import estimate_noise_level, NoiseLevel
 from .table import NeighborTable
 
@@ -30,6 +42,8 @@ It changes whenever a table built from the same data and settings would change."
 
 _STRATEGIES = ("annulus", "nearest")
 _METRICS = ("full_state",)
+
+_TABLE_FILE = "table.npz"
 
 
 @dataclass(frozen=True)
@@ -83,6 +97,40 @@ class SelectionSettings:
             )
         if self.radius_bins < 2:
             raise ValueError(f"radius_bins must be at least 2, got {self.radius_bins}.")
+
+    def cache_key(self, view: DatasetView, *, key: PRNGKeyArray) -> str:
+        """The name of the cache entry of the table built from `view` with these
+        settings and the key `key`.
+
+        The key is a digest of the view's digest, `SELECTOR_VERSION` and every field of
+        the settings. A float field enters as its exact hexadecimal form, so that `8`
+        and `8.0` from a configuration file give the same key. Under `"annulus"` the
+        digest also reads the data of `key`, by its dtype, shape and bytes, since the
+        stored random subset depends on it; under `"nearest"` the table does not
+        depend on `key`, and the key does not read it.
+
+        **Arguments:**
+
+        - `view`: the view of the training set.
+        - `key`: the key of the build.
+
+        **Returns:**
+
+        A 16-character hexadecimal digest.
+        """
+        digest = hashlib.sha256()
+        parts = [view.digest(), f"selector_version={SELECTOR_VERSION}"]
+        for field in fields(self):
+            value = getattr(self, field.name)
+            encoded = float(value).hex() if field.type is float else str(value)
+            parts.append(f"{field.name}={encoded}")
+        if self.strategy == "annulus":
+            key_data = np.asarray(jax.random.key_data(key))
+            parts.append(f"key={hash_arrays(key_data)}")
+        for part in parts:
+            digest.update(part.encode())
+            digest.update(b"\0")
+        return digest.hexdigest()[:16]
 
 
 def _require_x64():
@@ -462,4 +510,91 @@ def build_neighbor_table(
         noise=noise,
         key=key,
         chunk_size=chunk_size,
+    )
+
+
+Builder = Callable[..., NeighborTable]
+"""A function with the signature of `build_neighbor_table`."""
+
+
+def load_or_build_table(
+    u: Float[np.ndarray, "trajectories time dim"],
+    view: DatasetView,
+    settings: SelectionSettings,
+    cache_dir: str | Path,
+    *,
+    key: PRNGKeyArray,
+    build: Builder = build_neighbor_table,
+) -> NeighborTable:
+    """The neighbor table of a training set, read from the cache or built and stored.
+
+    The entry is `cache_dir/<settings.cache_key(view, key=key)>/table.npz`. When it
+    exists, it is read by `NeighborTable.load`, and its stored hash of the array it was
+    built from must equal the hash of `u`. When it does not exist, the table is built
+    by `build` and written there by `NeighborTable.save` with the hash of `u`.
+
+    **Arguments:**
+
+    - `u`: the noisy, standardized training set of `view`.
+    - `view`: the view of the training set.
+    - `settings`: the selection settings.
+    - `cache_dir`: the directory of the cache entries.
+    - `key`: the key of the build. Under `"annulus"` it is part of the cache key;
+        under `"nearest"` a table read from the cache does not use it.
+    - `build`: the function that builds a table, `build_neighbor_table`; a test passes
+        a wrapper to count the builds.
+
+    **Returns:**
+
+    The neighbor table of `u`.
+
+    **Raises:**
+
+    `ValueError` when the stored hash differs from the hash of `u` (rule R11): the
+    cache entry was built from other data, and it is not rebuilt silently.
+    """
+    path = Path(cache_dir) / settings.cache_key(view, key=key) / _TABLE_FILE
+    u_hash = hash_arrays(u)
+    if path.exists():
+        return NeighborTable.load(path, u_hash=u_hash)
+    table = build(u, settings, key=key)
+    table.save(path, u_hash=u_hash)
+    return table
+
+
+def validation_table(
+    u_validation: Float[np.ndarray, "trajectories time dim"],
+    training_table: NeighborTable,
+    settings: SelectionSettings,
+    *,
+    key: PRNGKeyArray,
+) -> NeighborTable:
+    """The neighbor table of another split, with the radii of the training table.
+
+    The neighbors of a center of `u_validation` are points of `u_validation`, selected
+    by `search_neighbors` at the inner and outer radius of `training_table`, which also
+    records its noise estimates.
+
+    **Arguments:**
+
+    - `u_validation`: the noisy split in the coordinates of the training set.
+    - `training_table`: the table of the training set.
+    - `settings`: the selection settings of the training table.
+    - `key`: the key of the random subset of `"annulus"`.
+
+    **Returns:**
+
+    The neighbor table of `u_validation`.
+    """
+    noise = NoiseLevel(
+        second_order=float(training_table.noise_second_order),
+        third_order=float(training_table.noise_third_order),
+    )
+    return search_neighbors(
+        u_validation,
+        settings,
+        inner_radius=float(training_table.inner_radius),
+        outer_radius=float(training_table.outer_radius),
+        noise=noise,
+        key=key,
     )

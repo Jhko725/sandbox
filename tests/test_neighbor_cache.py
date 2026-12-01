@@ -1,4 +1,5 @@
-"""The neighbor table cache, the validation table and the loader's neighbor draws."""
+"""The neighbor table cache and its key, saving and loading a table, the validation
+table and the loader's neighbor draws."""
 
 from collections.abc import Callable
 from copy import replace
@@ -21,15 +22,12 @@ from neighborwatch.data.loaders import (
     RandomSampleBatching,
     SegmentLoader,
 )
-from neighborwatch.neighborhood import cache
-from neighborwatch.neighborhood.cache import (
-    cache_key,
-    load_or_build_table,
-    validation_table,
-)
+from neighborwatch.neighborhood import selection
 from neighborwatch.neighborhood.selection import (
     build_neighbor_table,
+    load_or_build_table,
     SelectionSettings,
+    validation_table,
 )
 from neighborwatch.neighborhood.table import NeighborTable
 from neighborwatch.transforms import Standardization
@@ -188,18 +186,43 @@ def changed_settings() -> dict[str, SelectionSettings]:
 def test_every_field_changes_the_key(view: DatasetView, monkeypatch: Any):
     """A change of any one field of the view or of the settings, or of the selector
     version, gives another key."""
-    reference = cache_key(view, _SETTINGS)
+    key = jax.random.key(0)
+    reference = _SETTINGS.cache_key(view, key=key)
     views = changed_views(view)
     settings = changed_settings()
     assert set(settings) == {field for field in _SETTINGS.__dataclass_fields__}
     for name, changed in views.items():
-        assert cache_key(changed, _SETTINGS) != reference, name
+        assert _SETTINGS.cache_key(changed, key=key) != reference, name
     for name, changed in settings.items():
-        assert cache_key(view, changed) != reference, name
-    monkeypatch.setattr(
-        cache.selection, "SELECTOR_VERSION", cache.selection.SELECTOR_VERSION + 1
-    )
-    assert cache_key(view, _SETTINGS) != reference
+        assert changed.cache_key(view, key=key) != reference, name
+    monkeypatch.setattr(selection, "SELECTOR_VERSION", selection.SELECTOR_VERSION + 1)
+    assert _SETTINGS.cache_key(view, key=key) != reference
+
+
+def test_the_prng_key_enters_the_key_under_annulus_only(view: DatasetView):
+    """Under `"annulus"`, whose stored subset depends on the PRNG key, two PRNG keys
+    give two cache keys; under `"nearest"`, which does not draw, they give one."""
+    first, second = jax.random.key(0), jax.random.key(1)
+    annulus = _SETTINGS.cache_key(view, key=first)
+    assert annulus != _SETTINGS.cache_key(view, key=second)
+    assert annulus == _SETTINGS.cache_key(view, key=jax.random.key(0))
+    nearest = replace(_SETTINGS, strategy="nearest")
+    assert nearest.cache_key(view, key=first) == nearest.cache_key(view, key=second)
+
+
+def test_a_table_survives_save_and_load(table: NeighborTable, tmp_path: Path):
+    """A saved table loads with equal arrays and scalars of equal dtypes."""
+    path = tmp_path / "entry" / "table.npz"
+    table.save(path, u_hash="0123")
+    assert_tables_equal(table, NeighborTable.load(path, u_hash="0123"))
+
+
+def test_loading_with_another_hash_raises(table: NeighborTable, tmp_path: Path):
+    """`load` with a hash other than the stored one raises (rule R11)."""
+    path = tmp_path / "table.npz"
+    table.save(path, u_hash="0123")
+    with pytest.raises(ValueError, match="hash"):
+        NeighborTable.load(path, u_hash="0124")
 
 
 def counting(calls: list[int]) -> Callable[..., NeighborTable]:
@@ -218,7 +241,8 @@ def counting(calls: list[int]) -> Callable[..., NeighborTable]:
 
 
 def test_second_call_reads_the_cache(view: DatasetView, tmp_path: Path):
-    """The second call with the same inputs returns an equal table without a build."""
+    """The second call with the same inputs, the PRNG key included, returns an equal
+    table without a build."""
     calls: list[int] = []
     built = load_or_build_table(
         view.noisy,
@@ -233,11 +257,12 @@ def test_second_call_reads_the_cache(view: DatasetView, tmp_path: Path):
         view,
         _SETTINGS,
         tmp_path,
-        key=jax.random.key(1),
+        key=jax.random.key(0),
         build=counting(calls),
     )
     assert len(calls) == 1
-    assert (tmp_path / cache_key(view, _SETTINGS) / "table.npz").exists()
+    entry = _SETTINGS.cache_key(view, key=jax.random.key(0))
+    assert (tmp_path / entry / "table.npz").exists()
     assert_tables_equal(built, read)
 
 

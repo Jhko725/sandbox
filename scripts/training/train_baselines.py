@@ -5,7 +5,7 @@ import jax
 from neighborwatch.data.dataset import TimeSeriesDataset
 from neighborwatch.data.identity import DatasetView
 from neighborwatch.losses import Loss
-from neighborwatch.neighborhood.cache import load_or_build_table, validation_table
+from neighborwatch.neighborhood.selection import load_or_build_table, validation_table
 from neighborwatch.training.vanilla import VanillaTrainer
 from neighborwatch.transforms import Standardization
 from omegaconf import DictConfig, OmegaConf
