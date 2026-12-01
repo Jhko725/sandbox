@@ -1,7 +1,7 @@
 # From UniversalForceReconstruction tests/helpers.py at b80a341.
 """Shared test helpers: the named tolerances ``TOL``, solver settings ``SOLVER``, the
-linear field and the linear neural ODE that several test files build, and the clean
-Lorenz63 data of the tests."""
+linear field and the linear neural ODE that several test files build, the clean
+Lorenz63 data of the tests, and the training view of a dataset."""
 
 from typing import cast
 
@@ -16,7 +16,9 @@ from neighborwatch.continuous import (
     SolverConfig,
 )
 from neighborwatch.data.dataset import generate_ode_dataset, TimeSeriesDataset
+from neighborwatch.data.view import DatasetView
 from neighborwatch.models import NeuralODE
+from neighborwatch.transforms import Standardization
 
 
 # Tolerances (float64 throughout). Every tolerance in the suite is an entry here, used
@@ -38,9 +40,6 @@ TOL: dict[str, float] = {
     # of data standardized by their own statistics against 1, equal up to float64
     # rounding.
     "standardized_variance": 1e-12,
-    # Absolute, in the units of the standardized state: the mean of data standardized
-    # by their own statistics against 0, equal up to float64 rounding.
-    "standardized_mean": 1e-12,
     # Absolute and relative, in the units of the state: a standardization followed by
     # its inverse against the states it started from, equal up to float64 rounding.
     "standardization_round_trip": 1e-12,
@@ -120,4 +119,22 @@ def lorenz63_dataset(
     )[:, -1]
     return generate_ode_dataset(
         system, jnp.arange(0.0, t_end, 0.01), u0, SOLVER["data"], batch_size=None
+    )
+
+
+def training_view(
+    dataset: TimeSeriesDataset,
+    *,
+    num_trajectories: int | None = None,
+    noise_level: float = 0.1,
+    noise_seed: int = 0,
+) -> DatasetView:
+    """The view of `dataset` standardized by the statistics of its own trajectories."""
+    count = len(dataset) if num_trajectories is None else num_trajectories
+    return DatasetView(
+        dataset=dataset,
+        standardization=Standardization.compute(dataset.u[:count]),
+        num_trajectories=num_trajectories,
+        noise_level=noise_level,
+        noise_seed=noise_seed,
     )

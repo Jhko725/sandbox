@@ -1,4 +1,5 @@
-"""Laws of the vector fields: the Jacobian, a transformed field, the solve routes."""
+"""Laws of the vector fields: the Jacobian, a transformed field, a standardization and
+its inverse, the solve routes."""
 
 from collections.abc import Callable
 from typing import cast
@@ -98,6 +99,27 @@ def test_standardized_field(u: np.ndarray, mean: np.ndarray, std: np.ndarray):
         expected,
         rtol=TOL["transformed_field"],
         atol=TOL["transformed_field"],
+    )
+
+
+@given(
+    u=states(3, 30.0),
+    mean=states(3, 10.0),
+    std=arrays(np.float64, (3,), elements=st.floats(0.5, 10.0)),
+)
+def test_standardization_inverse_returns_the_state(
+    u: np.ndarray, mean: np.ndarray, std: np.ndarray
+):
+    """`inverse` undoes a standardization: `inverse(standardization(u))` is `u`."""
+    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
+    standardization = cast(
+        Standardization, Standardization(mean, std, source="drawn by Hypothesis")
+    )
+    np.testing.assert_allclose(
+        standardization.inverse(standardization(jnp.asarray(u))),
+        u,
+        rtol=TOL["standardization_round_trip"],
+        atol=TOL["standardization_round_trip"],
     )
 
 

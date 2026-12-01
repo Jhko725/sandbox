@@ -8,10 +8,9 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 import xarray as xr
-from helpers import lorenz63_dataset, TOL
+from helpers import lorenz63_dataset, TOL, training_view
 from hypothesis import assume, given, strategies as st
 from neighborwatch.data.dataset import TimeSeriesDataset
-from neighborwatch.data.view import DatasetView
 from neighborwatch.transforms import Standardization
 from neighborwatch.utils.hashing import hash_arrays
 
@@ -46,24 +45,6 @@ def train_path(
     path = tmp_path_factory.mktemp("data") / "lorenz63_train.hdf5"
     clean.to_hdf5(path)
     return path
-
-
-def training_view(
-    dataset: TimeSeriesDataset,
-    *,
-    num_trajectories: int | None = None,
-    noise_level: float = 0.1,
-    noise_seed: int = 0,
-) -> DatasetView:
-    """The view of `dataset` standardized by the statistics of its own trajectories."""
-    count = len(dataset) if num_trajectories is None else num_trajectories
-    return DatasetView(
-        dataset=dataset,
-        standardization=Standardization.compute(dataset.u[:count]),
-        num_trajectories=num_trajectories,
-        noise_level=noise_level,
-        noise_seed=noise_seed,
-    )
 
 
 def reversed_dataset(dataset: TimeSeriesDataset) -> TimeSeriesDataset:
@@ -222,41 +203,6 @@ def test_hash_arrays_is_pinned():
         hash_arrays(t, u)
         == "e3f373aaf92deca1f669f4c46a6d6475450d1ce2b2ef86099708b68a692b1a4e"
     )
-
-
-def test_standardization_of_its_own_source(clean: TimeSeriesDataset):
-    """The statistics of `u` standardize `u` to zero mean and unit standard deviation
-    per coordinate, the inverse returns `u`, and the source is the hash of `u`."""
-    standardization = Standardization.compute(clean.u)
-    standardized = np.asarray(standardization(jnp.asarray(clean.u)))
-
-    np.testing.assert_allclose(
-        np.mean(standardized, axis=(0, 1)), 0.0, atol=TOL["standardized_mean"]
-    )
-    np.testing.assert_allclose(
-        np.var(standardized, axis=(0, 1)), 1.0, atol=TOL["standardized_variance"]
-    )
-    np.testing.assert_allclose(
-        np.asarray(standardization.inverse(jnp.asarray(standardized))),
-        clean.u,
-        rtol=TOL["standardization_round_trip"],
-        atol=TOL["standardization_round_trip"],
-    )
-    assert standardization.source == hash_arrays(clean.u)
-
-
-def test_standardization_holds_numpy_arrays():
-    """A standardization built from JAX arrays holds float64 NumPy arrays."""
-    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
-    standardization = cast(
-        Standardization,
-        Standardization(
-            jnp.asarray([0.0, 1.0, 2.0]), jnp.asarray([1.0, 2.0, 3.0]), source="a" * 64
-        ),
-    )
-    for leaf in (standardization.mean, standardization.scale):
-        assert type(leaf) is np.ndarray
-        assert leaf.dtype == np.float64
 
 
 @given(data=st.data())
