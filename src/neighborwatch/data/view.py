@@ -14,7 +14,7 @@ from functools import cached_property
 import jax
 import jax.numpy as jnp
 import numpy as np
-from jaxtyping import Float, Shaped
+from jaxtyping import Float
 
 from ..transforms import Standardization
 from ..utils.hashing import hash_arrays
@@ -25,8 +25,9 @@ from .dataset import TimeSeriesDataset
 class DatasetView:
     """A dataset under a choice of trajectories, standardization and noise.
 
-    The arrays `t`, `clean` and `noisy` hold the first `num_trajectories` trajectories
-    of the dataset. They are computed once, on first access, and are read-only.
+    The arrays `clean` and `noisy` hold the first `num_trajectories` trajectories of
+    the dataset, at the times `t`. They are computed once, on first access. All three
+    are read-only, so that no caller changes the data of another.
 
     The noise is drawn by NumPy's default generator, seeded with `noise_seed` and the
     first 64 bits of the dataset's content hash, for the whole array of the file in C
@@ -91,15 +92,20 @@ class DatasetView:
         if not jax.config.read("jax_enable_x64"):
             raise RuntimeError("A dataset view needs jax_enable_x64.")
         states = self.standardization(jnp.asarray(self.dataset.u[: self._count]))
-        return _read_only(np.asarray(states))
+        # NumPy's view of a JAX array is read-only.
+        return np.asarray(states)
 
     @cached_property
     def noisy(self) -> Float[np.ndarray, "samples time dim"]:
         """The standardized states of each trajectory of the view, with noise of the
         standard deviation `noise_level` added to each coordinate."""
-        entropy = (self.noise_seed, int(self.dataset.content_hash[:16], 16))
-        noise = np.random.default_rng(entropy).normal(size=self.dataset.u.shape)
-        return _read_only(self.clean + noise[: self._count] * self.noise_level)
+        # NumPy mixes a sequence of integers into one seed, which is its counterpart
+        # of `jax.random.fold_in`.
+        seed = (self.noise_seed, int(self.dataset.content_hash[:16], 16))
+        noise = np.random.default_rng(seed).normal(size=self.dataset.u.shape)
+        noisy = self.clean + noise[: self._count] * self.noise_level
+        noisy.setflags(write=False)
+        return noisy
 
     @property
     def is_statistics_source(self) -> bool:
@@ -125,10 +131,3 @@ class DatasetView:
             digest.update(f"{array.dtype.str}{array.shape}".encode())
             digest.update(array.tobytes())
         return digest.hexdigest()[:16]
-
-
-def _read_only(array: Shaped[np.ndarray, "*shape"]) -> Shaped[np.ndarray, "*shape"]:
-    """`array` as a contiguous copy that cannot be written."""
-    copied = np.array(array, order="C")
-    copied.setflags(write=False)
-    return copied
