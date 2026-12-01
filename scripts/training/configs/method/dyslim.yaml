@@ -23,7 +23,7 @@ loss_fn:
     trajectory: 1.0
     unconditional: 1
     conditional: 100
-  propagation: null
+  evolution: null
   neighbor_rollout_length: null
 
 loader_partial:

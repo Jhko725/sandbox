@@ -10,7 +10,7 @@ from jaxtyping import Array, Float
 from neighborwatch.data.loaders import Batch
 from neighborwatch.models import AbstractDynamicsModel, AbstractJacobianModel
 
-from .propagation import exact_neighbor_solve, get_propagation
+from .evolution import evolve_neighborhood, exact_neighbor_solve
 
 
 class Prediction(eqx.Module):
@@ -19,11 +19,12 @@ class Prediction(eqx.Module):
     **Fields:**
 
     - `centers`: the predicted segment of each center.
-    - `neighbors`: the neighbors of each center evolved by the loss's propagation over
-        the neighbor rollout length, or `None` for a loss without neighbor terms.
+    - `neighbors`: the neighbors of each center evolved by the loss's method of
+        neighborhood evolution over the neighbor rollout length, or `None` for a loss
+        without neighbor terms.
     - `neighbors_exact`: the neighbors evolved by the exact neighbor solve, or `None`
-        when no term asks for them. With the propagation `exact` it is the array of
-        `neighbors` itself.
+        when no term asks for them. With the evolution method `"exact"` it is the array
+        of `neighbors` itself.
     - `jacobians`: the model's Jacobian at the first observed state of each segment,
         or `None` when no term asks for it.
     """
@@ -37,7 +38,7 @@ class Prediction(eqx.Module):
 def rollout(
     model: AbstractDynamicsModel,
     batch: Batch,
-    propagation: str | None,
+    evolution: str | None,
     neighbor_rollout_length: int | None,
     *,
     exact_neighbors: bool,
@@ -45,24 +46,24 @@ def rollout(
 ) -> Prediction:
     """The prediction of `batch` by `model`.
 
-    Without a propagation, each center's segment is predicted from its first state.
-    With one, the propagation evolves each center and its neighbors over the first
-    `neighbor_rollout_length` times of the segment, and the center's prediction then
-    continues from its last propagated state to the end of the segment. The centers of
-    the first steps therefore come out of the propagation's own solve, as in the
-    submitted method.
+    Without an evolution method, each center's segment is predicted from its first
+    state. With one, `evolve_neighborhood` evolves each center and its neighbors over
+    the first `neighbor_rollout_length` times of the segment, and the center's
+    prediction then continues from its last evolved state to the end of the segment.
+    The centers of the first steps therefore come out of the evolution's own solve, as
+    in the submitted method.
 
     **Arguments:**
 
     - `model`: the model.
-    - `batch`: the batch; it holds neighbors when `propagation` is given.
-    - `propagation`: the name of a propagation in `PROPAGATIONS`, or `None`.
+    - `batch`: the batch; it holds neighbors when `evolution` is given.
+    - `evolution`: the method of `evolve_neighborhood`, or `None`.
     - `neighbor_rollout_length`: the number of times over which neighbors are evolved,
-        given with `propagation`.
-    - `exact_neighbors`: whether to fill `neighbors_exact`, which needs `propagation`.
+        given with `evolution`.
+    - `exact_neighbors`: whether to fill `neighbors_exact`, which needs `evolution`.
         Each neighbor is then predicted on its own over its center's times; with the
-        propagation `exact` the neighbors are solved once and the array is shared
-        (decision 10.23).
+        evolution method `"exact"` the neighbors are solved once and the array is
+        shared (decision 10.23).
     - `jacobians`: whether to fill `jacobians`, which needs an `AbstractJacobianModel`.
 
     **Returns:**
@@ -71,19 +72,19 @@ def rollout(
 
     **Raises:**
 
-    `ValueError` when only one of `propagation` and `neighbor_rollout_length` is given,
-    when `exact_neighbors` is set without a propagation, when `batch` holds no
-    neighbors and a propagation is given, or when `jacobians` is set and `model` is not
-    an `AbstractJacobianModel`.
+    `ValueError` when only one of `evolution` and `neighbor_rollout_length` is given,
+    when `exact_neighbors` is set without an evolution method, when `batch` holds no
+    neighbors and an evolution method is given, or when `jacobians` is set and `model`
+    is not an `AbstractJacobianModel`.
     """
     jacobians_ = _first_jacobians(model, batch) if jacobians else None
-    if (propagation is None) != (neighbor_rollout_length is None):
+    if (evolution is None) != (neighbor_rollout_length is None):
         raise ValueError(
-            "propagation and neighbor_rollout_length are given together or not at all."
+            "evolution and neighbor_rollout_length are given together or not at all."
         )
-    if propagation is None or neighbor_rollout_length is None:
+    if evolution is None or neighbor_rollout_length is None:
         if exact_neighbors:
-            raise ValueError("exact_neighbors needs a propagation.")
+            raise ValueError("exact_neighbors needs an evolution method.")
         centers = eqx.filter_vmap(lambda ts, u: model.predict(ts[:1], u[:1], ts))(
             batch.ts, batch.centers
         )
@@ -99,14 +100,17 @@ def rollout(
             ),
         )
     if batch.neighbors is None:
-        raise ValueError(f"The propagation {propagation!r} needs a batch of neighbors.")
+        raise ValueError(
+            f"The evolution method {evolution!r} needs a batch of neighbors."
+        )
 
     length = neighbor_rollout_length
     ts_neighbors = batch.ts[:, :length]
     neighbors0 = batch.neighbors[:, 0]
-    solve = get_propagation(propagation).solve
     centers, neighbors = eqx.filter_vmap(
-        lambda ts, center0, neighbors0_: solve(model, ts, center0, neighbors0_)
+        lambda ts, center0, neighbors0_: evolve_neighborhood(
+            model, ts, center0, neighbors0_, method=evolution
+        )
     )(ts_neighbors, batch.centers[:, 0], neighbors0)
     if batch.ts.shape[1] > length:
         rest = eqx.filter_vmap(lambda ts, u0: model.predict(ts[:1], u0[None], ts))(
@@ -116,7 +120,7 @@ def rollout(
 
     if not exact_neighbors:
         neighbors_exact = None
-    elif propagation == "exact":
+    elif evolution == "exact":
         neighbors_exact = neighbors
     else:
         neighbors_exact = eqx.filter_vmap(

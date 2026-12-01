@@ -9,8 +9,8 @@ from jaxtyping import Array, Float
 from neighborwatch.data.loaders import Batch, SegmentLoader
 from neighborwatch.models import AbstractDynamicsModel
 
+from .evolution import _model_requirement
 from .prediction import rollout
-from .propagation import get_propagation
 from .terms import AbstractTerm
 
 
@@ -29,45 +29,45 @@ class Loss(eqx.Module):
 
     - `terms`: the terms by name.
     - `default_weights`: the weight of each term, by the same names.
-    - `propagation`: the name of the propagation of the neighbors (`PROPAGATIONS`), or
-        `None` when no term needs neighbors.
+    - `evolution`: the method of neighborhood evolution, a `method` of
+        `evolve_neighborhood`, or `None` when no term needs neighbors.
     - `neighbor_rollout_length`: the number of times over which neighbors are evolved,
-        given with `propagation`.
+        given with `evolution`.
     """
 
     terms: dict[str, AbstractTerm]
     default_weights: dict[str, float]
-    propagation: str | None = eqx.field(static=True)
+    evolution: str | None = eqx.field(static=True)
     neighbor_rollout_length: int | None = eqx.field(static=True)
 
     def __init__(
         self,
         terms: Mapping[str, AbstractTerm],
         default_weights: Mapping[str, float],
-        propagation: str | None,
+        evolution: str | None,
         neighbor_rollout_length: int | None,
     ):
         """**Raises:**
 
         `ValueError` when `terms` and `default_weights` have different names; when a
-        term needs neighbors and `propagation` or `neighbor_rollout_length` is missing,
-        or when no term does and either is given; when `propagation` is unknown; or
-        when `neighbor_rollout_length` is below 1.
+        term needs neighbors and `evolution` or `neighbor_rollout_length` is missing,
+        or when no term does and either is given; when `evolution` is unknown; or when
+        `neighbor_rollout_length` is below 1.
         """
         if set(terms) != set(default_weights):
             raise ValueError(
                 f"The terms {sorted(terms)} and the default weights "
                 f"{sorted(default_weights)} have different names."
             )
-        given = propagation is not None, neighbor_rollout_length is not None
+        given = evolution is not None, neighbor_rollout_length is not None
         needed = any(term.needs_neighbors for term in terms.values())
         if given != (needed, needed):
             raise ValueError(
-                "propagation and neighbor_rollout_length are given exactly when a "
+                "evolution and neighbor_rollout_length are given exactly when a "
                 f"term needs neighbors; needed: {needed}, given: {given}."
             )
-        if propagation is not None:
-            get_propagation(propagation)
+        if evolution is not None:
+            _model_requirement(evolution)
         if neighbor_rollout_length is not None and neighbor_rollout_length < 1:
             raise ValueError(
                 f"neighbor_rollout_length must be at least 1, got "
@@ -75,7 +75,7 @@ class Loss(eqx.Module):
             )
         self.terms = dict(terms)
         self.default_weights = dict(default_weights)
-        self.propagation = propagation
+        self.evolution = evolution
         self.neighbor_rollout_length = neighbor_rollout_length
 
     @property
@@ -102,7 +102,7 @@ class Loss(eqx.Module):
         `ValueError` naming every term whose needs are not met: neighbors that the
         loader does not yield, or a neighbor rollout longer than it yields; a model
         that is not the term's `model_requirement`; or, for a term that needs
-        neighbors, a model that is not the propagation's `model_requirement`.
+        neighbors, a model that is not the class that the evolution method needs.
         """
         problems = [
             problem
@@ -141,12 +141,12 @@ class Loss(eqx.Module):
                 f"term {name!r} needs neighbors over {self.neighbor_rollout_length} "
                 f"times, and the loader yields {loader.neighbor_rollout_length}"
             )
-        if self.propagation is not None:
-            requirement = get_propagation(self.propagation).model_requirement
+        if self.evolution is not None:
+            requirement = _model_requirement(self.evolution)
             if not isinstance(model, requirement):
                 problems.append(
-                    f"term {name!r} needs neighbors propagated by "
-                    f"{self.propagation!r}, which needs a model of class "
+                    f"term {name!r} needs neighbors evolved by "
+                    f"{self.evolution!r}, which needs a model of class "
                     f"{requirement.__name__}, got {type(model).__name__}"
                 )
         return problems
@@ -169,7 +169,7 @@ class Loss(eqx.Module):
         prediction = rollout(
             model,
             batch,
-            self.propagation,
+            self.evolution,
             self.neighbor_rollout_length,
             exact_neighbors=self.needs_exact_neighbors,
             jacobians=self.needs_jacobians,

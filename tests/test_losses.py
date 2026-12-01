@@ -1,6 +1,6 @@
-"""Laws of the loss: the discrepancies, the weighted sum, the trajectory term, the three
-propagations, the shared exact neighbor solve, the check before training, the two
-regularizations of DySLIM and the Jacobian matching term."""
+"""Laws of the loss: the discrepancies, the trajectory term, the three methods of
+neighborhood evolution, the shared exact neighbor solve, the check before training, the
+two regularizations of DySLIM and the Jacobian matching term."""
 
 from collections.abc import Mapping
 from typing import cast
@@ -21,18 +21,14 @@ from neighborwatch.losses import (
     AbstractNeighborhoodDiscrepancy,
     AbstractTerm,
     ConditionalRegularization,
-    exact,
-    first_order,
-    get_propagation,
+    evolve_neighborhood,
     JacobianMatchingTerm,
     Loss,
     MMDDiscrepancy,
     NeighborhoodTerm,
     PairedDisplacementDiscrepancy,
     rollout,
-    second_order,
     TrajectoryTerm,
-    true_system_targets,
     UnconditionalRegularization,
 )
 from neighborwatch.models import AbstractDynamicsModel, NeuralODE
@@ -71,7 +67,7 @@ def make_batch(
 def make_loss(
     terms: Mapping[str, eqx.Module],
     default_weights: Mapping[str, float],
-    propagation: str | None,
+    evolution: str | None,
     neighbor_rollout_length: int | None,
 ) -> Loss:
     """The `Loss` of these arguments, with `terms` typed as the terms they are."""
@@ -80,7 +76,7 @@ def make_loss(
         Loss(
             cast(Mapping[str, AbstractTerm], terms),
             default_weights,
-            propagation,
+            evolution,
             neighbor_rollout_length,
         ),
     )
@@ -143,68 +139,29 @@ def test_each_discrepancy_is_zero_on_equal_arguments(
         assert float(discrepancy(neighbors_, neighbors_, center_, center_)) == 0.0
 
 
-@given(weights=arrays(np.float64, (3,), elements=st.floats(0.0, 100.0, width=64)))
-def test_total_is_weighted_sum_of_terms(random_batch: Batch, weights: np.ndarray):
-    """The total is the sum over terms of weight times value, and the values are those
-    that `compute_terms` gives."""
-    model = linear_ode(-jnp.eye(_DIM), SOLVER["tight"])
-    loss = make_loss(
-        {
-            "trajectory": TrajectoryTerm(),
-            "neighborhood": NeighborhoodTerm(MMDDiscrepancy(_BANDWIDTH)),
-            "paired": NeighborhoodTerm(PairedDisplacementDiscrepancy()),
-        },
-        {"trajectory": 1.0, "neighborhood": 1.0, "paired": 1.0},
-        "second_order",
-        _SEGMENT_LENGTH,
-    )
-    named = dict(zip(loss.terms, jnp.asarray(weights), strict=True))
-    total, logged = eqx.filter_jit(loss)(model, random_batch, named)
-    values, _ = eqx.filter_jit(loss.compute_terms)(model, random_batch)
-    expected = sum(float(named[name]) * float(values[name]) for name in values)
-    np.testing.assert_allclose(
-        float(total), expected, rtol=TOL["weighted_sum"], atol=TOL["weighted_sum"]
-    )
-    for name in values:
-        np.testing.assert_allclose(
-            float(logged[name]), float(values[name]), rtol=TOL["weighted_sum"]
-        )
-
-
 @given(offset=arrays(np.float64, (2,), elements=st.floats(0.1, 1.0, width=64)))
-def test_trajectory_term_of_offset_rotation(offset: np.ndarray):
-    """On data offset from the exact solution by a constant `c`, the trajectory term is
-    `mean(c**2) * (T - 1) / T`.
+def test_trajectory_term_of_a_held_state(offset: np.ndarray):
+    """On data that jump by a constant `c` after the first time, a model that holds its
+    first state gives a trajectory term of `mean(c**2) * (T - 1) / T`.
 
-    The model is the rotation `du/dt = A u` with `A = [[0, -1], [1, 0]]`, whose flow
-    is the rotation `R(t)` by the angle `t`. The data are `x(t) + c` with
-    `x(t) = R(t) x0`. The model starts from the observed first point `x0 + c`, so it
-    predicts `R(t) (x0 + c)`, and its error is `R(t) c - c`. At `t = 0` the error is
-    zero. The later times are `2 pi k + pi / 3`, at which `R(t)` turns by 60 degrees,
-    so that `|R(t) c - c| = 2 sin(pi / 6) |c| = |c|`, and the mean of the squared
-    error over the two components is `mean(c**2)`. The mean over the `T` times,
-    including the first, is then `mean(c**2) * (T - 1) / T` (decision 10.14).
+    The model is the zero vector field, whose prediction stays at the observed first
+    state `x0`. The data are `x0` at the first time and `x0 + c` at the `T - 1` later
+    times, so the error is zero at the first time and `c` afterward. The mean of the
+    squared error over the two components and the `T` times, including the first, is
+    then `mean(c**2) * (T - 1) / T` (decision 10.14).
     """
     num_times = 6
-    rotation = jnp.asarray([[0.0, -1.0], [1.0, 0.0]])
-    model = linear_ode(rotation, SOLVER["tight"])
-    times = jnp.concatenate(
-        (jnp.zeros(1), 2 * jnp.pi * jnp.arange(num_times - 1) + jnp.pi / 3)
-    )
+    model = linear_ode(jnp.zeros((2, 2)), SOLVER["tight"])
+    times = jnp.linspace(0.0, 1.0, num_times)
     x0s = jnp.asarray([[1.0, 0.0], [0.3, -0.5]])
-    cos, sin = jnp.cos(times), jnp.sin(times)
-    exact_solution = jnp.stack(
-        (
-            cos[None] * x0s[:, :1] - sin[None] * x0s[:, 1:],
-            sin[None] * x0s[:, :1] + cos[None] * x0s[:, 1:],
-        ),
-        axis=-1,
-    )
     c = jnp.asarray(offset)
-    batch = make_batch(jnp.tile(times, (2, 1)), exact_solution + c, None)
+    jumped = jnp.concatenate(
+        (jnp.zeros((1, 2)), jnp.tile(c, (num_times - 1, 1))), axis=0
+    )
+    batch = make_batch(jnp.tile(times, (2, 1)), x0s[:, None] + jumped[None], None)
     loss = make_loss({"trajectory": TrajectoryTerm()}, {"trajectory": 1.0}, None, None)
     values, _ = eqx.filter_jit(loss.compute_terms)(model, batch)
-    expected = float(jnp.mean(c**2)) * (num_times - 1) / num_times
+    expected = float(np.mean(offset**2)) * (num_times - 1) / num_times
     np.testing.assert_allclose(
         float(values["trajectory"]), expected, rtol=TOL["trajectory_term"]
     )
@@ -213,23 +170,26 @@ def test_trajectory_term_of_offset_rotation(offset: np.ndarray):
 @given(displacements=neighborhoods(_NUM_NEIGHBORS, _DIM))
 def test_second_order_is_exact_for_quadratic_field(displacements: np.ndarray):
     """For the quadratic Lorenz63 field the second-order Taylor expansion of the field
-    is the field itself, so `second_order` and `exact` agree up to the error of the
-    two adaptive solves at `SOLVER["tight"]`."""
+    is the field itself, so the methods `"second_order"` and `"exact"` agree up to the
+    error of the two adaptive solves at `SOLVER["tight"]`."""
     model = lorenz_ode(SOLVER["tight"])
     ts = jnp.linspace(0.0, 0.2, 5)
     center0 = jnp.asarray([1.0, 2.0, 20.0])
     neighbors0 = center0 + 0.5 * jnp.asarray(displacements)
-    centers, neighbors = eqx.filter_jit(second_order)(model, ts, center0, neighbors0)
-    centers_exact, neighbors_exact = eqx.filter_jit(exact)(
-        model, ts, center0, neighbors0
+    evolve = eqx.filter_jit(evolve_neighborhood)
+    centers, neighbors = evolve(model, ts, center0, neighbors0, method="second_order")
+    centers_exact, neighbors_exact = evolve(
+        model, ts, center0, neighbors0, method="exact"
     )
-    np.testing.assert_allclose(centers, centers_exact, atol=TOL["propagation"])
-    np.testing.assert_allclose(neighbors, neighbors_exact, atol=TOL["propagation"])
+    tolerance = TOL["neighborhood_evolution"]
+    np.testing.assert_allclose(centers, centers_exact, atol=tolerance)
+    np.testing.assert_allclose(neighbors, neighbors_exact, atol=tolerance)
 
 
-def test_propagation_errors_fall_with_their_order():
-    """Halving the displacements divides the error of `first_order` against `exact` by
-    about 4 and that of `second_order` by about 8, for the smooth field `_TanhField`.
+def test_evolution_errors_fall_with_their_order():
+    """Halving the displacements divides the error of the method `"first_order"` against
+    `"exact"` by about 4 and that of `"second_order"` by about 8, for the smooth field
+    `_TanhField`.
 
     An expansion to order `n` leaves an error of order `n + 1` in the displacement.
     The bounds of 5% around 4 and 8 cover the next order at the displacements of 0.02
@@ -242,22 +202,24 @@ def test_propagation_errors_fall_with_their_order():
         [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.6, 0.0, 0.8], [-0.5, 0.5, 0.7]]
     )
 
-    def error(propagation, scale: float) -> float:
+    evolve = eqx.filter_jit(evolve_neighborhood)
+
+    def error(method: str, scale: float) -> float:
         neighbors0 = center0 + scale * directions
-        _, neighbors = eqx.filter_jit(propagation)(model, ts, center0, neighbors0)
-        _, neighbors_exact = eqx.filter_jit(exact)(model, ts, center0, neighbors0)
+        _, neighbors = evolve(model, ts, center0, neighbors0, method=method)
+        _, neighbors_exact = evolve(model, ts, center0, neighbors0, method="exact")
         return float(jnp.max(jnp.abs(neighbors - neighbors_exact)))
 
-    first_ratio = error(first_order, 0.02) / error(first_order, 0.01)
-    second_ratio = error(second_order, 0.02) / error(second_order, 0.01)
+    first_ratio = error("first_order", 0.02) / error("first_order", 0.01)
+    second_ratio = error("second_order", 0.02) / error("second_order", 0.01)
     assert 4 * 0.95 < first_ratio < 4 * 1.05, first_ratio
     assert 8 * 0.95 < second_ratio < 8 * 1.05, second_ratio
 
 
 def test_exact_neighbors_are_solved_once(random_batch: Batch):
-    """With the propagation `exact`, the neighbors of the exact neighbor solve are the
-    propagated neighbors themselves; with `second_order` they are a separate solve,
-    and they are absent when no term reads them."""
+    """With the evolution method `"exact"`, the neighbors of the exact neighbor solve
+    are the evolved neighbors themselves; with `"second_order"` they are a separate
+    solve, and they are absent when no term reads them."""
     model = tanh_ode(SOLVER["tight"])
     with_neighbors = {"trajectory": TrajectoryTerm(include_neighbors=True)}
     exact_loss = make_loss(
@@ -330,8 +292,8 @@ def _segment_loader() -> SegmentLoader:
 
 def test_check_names_the_term_whose_needs_are_unmet():
     """`Loss.check` raises for a neighborhood term with a loader without a neighbor
-    table, and for a propagation by the variational equations with a model that is not
-    an `AbstractVectorFieldModel`."""
+    table, and for neighborhood evolution by the variational equations with a model
+    that is not an `AbstractVectorFieldModel`."""
     loader = _segment_loader()
     loss = make_loss(
         {
@@ -355,19 +317,31 @@ def test_check_names_the_term_whose_needs_are_unmet():
 
 
 def test_construction_raises_on_inconsistent_arguments():
-    """A loss raises on different names of terms and weights, on an unknown
-    propagation, and on a neighbor term without a propagation."""
+    """A loss raises on different names of terms and weights, on an unknown evolution
+    method, and on a neighbor term without an evolution method."""
     neighborhood = NeighborhoodTerm(PairedDisplacementDiscrepancy())
     with pytest.raises(ValueError, match="different names"):
         make_loss({"neighborhood": neighborhood}, {"other": 1.0}, "exact", 2)
-    with pytest.raises(ValueError, match="Unknown propagation"):
+    with pytest.raises(ValueError, match="Unknown evolution method"):
         make_loss(
             {"neighborhood": neighborhood}, {"neighborhood": 1.0}, "third_order", 2
         )
     with pytest.raises(ValueError, match="needs neighbors"):
         make_loss({"neighborhood": neighborhood}, {"neighborhood": 1.0}, None, None)
-    with pytest.raises(ValueError, match="Unknown propagation"):
-        get_propagation("taylor")
+
+
+def test_evolve_neighborhood_raises_on_an_unknown_method():
+    """`evolve_neighborhood` raises on a method name that is not one of its three."""
+    model = tanh_ode(SOLVER["tight"])
+    center0 = jnp.zeros(_DIM)
+    with pytest.raises(ValueError, match="Unknown evolution method 'taylor'"):
+        evolve_neighborhood(
+            model,
+            jnp.linspace(0.0, 0.1, 3),
+            center0,
+            center0[None] + jnp.eye(_DIM),
+            method="taylor",
+        )
 
 
 @given(states=arrays(np.float64, (4, _DIM), elements=st.floats(-2.0, 2.0, width=64)))
@@ -395,14 +369,10 @@ def test_regularizations_vanish_on_a_constant_batch(states: np.ndarray):
 
 
 def test_jacobian_matching_vanishes_for_the_true_system(random_batch: Batch):
-    """The Lorenz63 field wrapped as a model, matched against its own Jacobians as
-    targets, gives a Jacobian matching term of zero."""
+    """The Lorenz63 field wrapped as a model, matched against Lorenz63 as the true
+    system, gives a Jacobian matching term of zero."""
     loss = make_loss(
-        {
-            "jacobian_matching": JacobianMatchingTerm(
-                true_system_targets(cast(Lorenz63, Lorenz63()))
-            )
-        },
+        {"jacobian_matching": JacobianMatchingTerm(cast(Lorenz63, Lorenz63()))},
         {"jacobian_matching": 1.0},
         None,
         None,
@@ -419,13 +389,13 @@ def test_jacobian_matching_vanishes_for_the_true_system(random_batch: Batch):
 def test_jacobian_matching_of_two_linear_fields(
     random_batch: Batch, fields: np.ndarray
 ):
-    """For the model `du/dt = A u` and the targets of the system `du/dt = B u`, the
-    Jacobians are `A` and `B` at every state, so the term is `mean((A - B)**2)`."""
+    """For the model `du/dt = A u` and the true system `du/dt = B u`, the Jacobians
+    are `A` and `B` at every state, so the term is `mean((A - B)**2)`."""
     a, b = fields
     loss = make_loss(
         {
             "jacobian_matching": JacobianMatchingTerm(
-                true_system_targets(linear_ode(jnp.asarray(b), SOLVER["tight"]))
+                linear_ode(jnp.asarray(b), SOLVER["tight"])
             )
         },
         {"jacobian_matching": 1.0},

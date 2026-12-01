@@ -8,7 +8,7 @@ loss_fn:
       _target_: neighborwatch.losses.TrajectoryTerm
   default_weights:
     trajectory: 1.0
-  propagation: null
+  evolution: null
   neighbor_rollout_length: null
 
 loader_partial:

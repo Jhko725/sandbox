@@ -3,12 +3,11 @@
 Each term declares what it needs, so that `Loss.check` can fail with the term's name
 before training: whether it reads neighbors, whether it reads the neighbors of the
 exact neighbor solve, whether it reads the model's Jacobians, and the model rung it
-accepts.
+accepts. `AbstractTerm` gives the needs of a term on the predicted centers, and a term
+overrides only those that differ.
 """
 
 import abc
-from collections.abc import Callable
-from typing import cast
 
 import equinox as eqx
 import jax
@@ -26,28 +25,33 @@ from .prediction import Prediction
 
 
 class AbstractTerm(eqx.Module):
-    """One term of a loss, a scalar computed from the prediction and the batch."""
+    """One term of a loss, a scalar computed from the prediction and the batch.
+
+    The four needs default to those of a term on the predicted centers: no neighbors,
+    no neighbors of the exact neighbor solve, no Jacobians, and any model. A term
+    overrides the properties whose value differs.
+    """
 
     @property
-    @abc.abstractmethod
     def needs_neighbors(self) -> bool:
         """Whether the term reads neighbors, which the batch and the prediction must
-        then hold."""
+        then hold; false by default."""
+        return False
 
     @property
-    @abc.abstractmethod
     def needs_exact_neighbors(self) -> bool:
-        """Whether the term reads `Prediction.neighbors_exact`."""
+        """Whether the term reads `Prediction.neighbors_exact`; false by default."""
+        return False
 
     @property
-    @abc.abstractmethod
     def needs_jacobians(self) -> bool:
-        """Whether the term reads `Prediction.jacobians`."""
+        """Whether the term reads `Prediction.jacobians`; false by default."""
+        return False
 
     @property
-    @abc.abstractmethod
     def model_requirement(self) -> type[AbstractDynamicsModel]:
-        """The model class that the term accepts."""
+        """The model class that the term accepts; any model by default."""
+        return AbstractDynamicsModel
 
     @abc.abstractmethod
     def __call__(self, prediction: Prediction, batch: Batch) -> Float[Array, ""]:
@@ -94,16 +98,6 @@ class TrajectoryTerm(AbstractTerm):
         """`include_neighbors`."""
         return self.include_neighbors
 
-    @property
-    def needs_jacobians(self) -> bool:
-        """Never."""
-        return False
-
-    @property
-    def model_requirement(self) -> type[AbstractDynamicsModel]:
-        """Any model."""
-        return AbstractDynamicsModel
-
     def __call__(self, prediction: Prediction, batch: Batch) -> Float[Array, ""]:
         """The mean squared error of the centers, and of the neighbors with
         `include_neighbors`."""
@@ -140,21 +134,6 @@ class NeighborhoodTerm(AbstractTerm):
         """Always."""
         return True
 
-    @property
-    def needs_exact_neighbors(self) -> bool:
-        """Never: the term reads the neighbors of the loss's propagation."""
-        return False
-
-    @property
-    def needs_jacobians(self) -> bool:
-        """Never."""
-        return False
-
-    @property
-    def model_requirement(self) -> type[AbstractDynamicsModel]:
-        """Any model; the propagation states its own requirement."""
-        return AbstractDynamicsModel
-
     def __call__(self, prediction: Prediction, batch: Batch) -> Float[Array, ""]:
         """The masked mean over centers of the mean over times of the discrepancy."""
         if prediction.neighbors is None or batch.neighbors is None:
@@ -170,32 +149,7 @@ class NeighborhoodTerm(AbstractTerm):
         return jnp.sum(per_center * batch.valid) / jnp.clip(jnp.sum(batch.valid), min=1)
 
 
-class _CenterTerm(AbstractTerm):
-    """A term that reads the predicted centers and any model, and no neighbors or
-    Jacobians."""
-
-    @property
-    def needs_neighbors(self) -> bool:
-        """Never."""
-        return False
-
-    @property
-    def needs_exact_neighbors(self) -> bool:
-        """Never."""
-        return False
-
-    @property
-    def needs_jacobians(self) -> bool:
-        """Never."""
-        return False
-
-    @property
-    def model_requirement(self) -> type[AbstractDynamicsModel]:
-        """Any model."""
-        return AbstractDynamicsModel
-
-
-class UnconditionalRegularization(_CenterTerm):
+class UnconditionalRegularization(AbstractTerm):
     """The unconditional regularization of DySLIM: at each time, the MMD between the
     predicted centers of the batch and the observed initial states, averaged over the
     times of the segment.
@@ -225,7 +179,7 @@ class UnconditionalRegularization(_CenterTerm):
         return jnp.mean(per_time)
 
 
-class ConditionalRegularization(_CenterTerm):
+class ConditionalRegularization(AbstractTerm):
     """The conditional regularization of DySLIM: at each time, the MMD between the
     predicted and the observed centers of the batch at that time, averaged over the
     times of the segment.
@@ -251,50 +205,21 @@ class ConditionalRegularization(_CenterTerm):
         return jnp.mean(per_time)
 
 
-JacobianTargets = Callable[[Float[Array, " dim"]], Float[Array, "dim dim"]]
-"""A map from a state to the target Jacobian of the dynamics at that state."""
-
-
-def true_system_targets(system: AbstractVectorField) -> JacobianTargets:
-    """The Jacobians of a true system as targets, by differentiating its vector field.
-
-    **Arguments:**
-
-    - `system`: the true system, in the coordinates of the data.
-
-    **Returns:**
-
-    The map from a state to the Jacobian of `system` there, a pytree that holds
-    `system`.
-    """
-    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
-    return cast(JacobianTargets, eqx.Partial(jacobian, system))
-
-
 class JacobianMatchingTerm(AbstractTerm):
     """The Jacobian matching term: the mean squared difference between the model's
-    Jacobian and a target Jacobian at the first observed state of each segment.
+    Jacobian and the Jacobian of the true system at the first observed state of each
+    segment.
 
     The square is averaged over the entries of each matrix and then over the segments.
     The model's Jacobians come from the prediction (`Prediction.jacobians`); the targets
-    come from `targets`, whose one provider is `true_system_targets` (decision 10.19).
+    are the Jacobians of `system`, by `analysis.jacobian.jacobian`.
 
     **Fields:**
 
-    - `targets`: the map from a state to its target Jacobian.
+    - `system`: the true system, in the coordinates of the data.
     """
 
-    targets: JacobianTargets
-
-    @property
-    def needs_neighbors(self) -> bool:
-        """Never."""
-        return False
-
-    @property
-    def needs_exact_neighbors(self) -> bool:
-        """Never."""
-        return False
+    system: AbstractVectorField
 
     @property
     def needs_jacobians(self) -> bool:
@@ -311,6 +236,8 @@ class JacobianMatchingTerm(AbstractTerm):
         the first observed state."""
         if prediction.jacobians is None:
             raise ValueError("JacobianMatchingTerm needs the model's Jacobians.")
-        targets = jax.vmap(self.targets)(batch.centers[:, 0])
+        targets = eqx.filter_vmap(jacobian, in_axes=(None, 0))(
+            self.system, batch.centers[:, 0]
+        )
         per_segment = jnp.mean((prediction.jacobians - targets) ** 2, axis=(1, 2))
         return jnp.mean(per_segment)

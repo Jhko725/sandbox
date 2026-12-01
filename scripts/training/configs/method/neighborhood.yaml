@@ -18,7 +18,7 @@ loss_fn:
   default_weights:
     trajectory: 1.0
     neighborhood: 100
-  propagation: second_order
+  evolution: second_order
   neighbor_rollout_length: ${..loader_partial.segment_length}
 
 loader_partial:

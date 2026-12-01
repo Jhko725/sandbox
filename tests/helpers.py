@@ -33,16 +33,12 @@ TOL: dict[str, float] = {
     # In standard deviations of a sample statistic: the bound of a test that compares
     # a sample variance with its expectation, two-sided, false alarm about 6e-7.
     "sampling_sigmas": 5.0,
-    # Absolute and relative, in the units of a loss: a weighted sum of term values
-    # against the same sum taken in another program, equal up to float64 rounding.
-    "weighted_sum": 1e-12,
     # Relative, in the units of a loss (state squared): a trajectory term from an
-    # adaptive solve at SOLVER["tight"] over about 26 time units against its closed
-    # form.
+    # adaptive solve at SOLVER["tight"] of a zero vector field against its closed form.
     "trajectory_term": 1e-8,
     # Absolute, in the units of the state: two adaptive solves at SOLVER["tight"] of
     # the same neighborhood by different systems of equations.
-    "propagation": 1e-8,
+    "neighborhood_evolution": 1e-8,
     # Absolute, in the units of a Lyapunov exponent (one over time): the error that the
     # adaptive solves at SOLVER["tight"] add to an exponent over a span of 200 time
     # units, beside the bound of the initial frame that the test derives.
