@@ -274,3 +274,4 @@ ICML, Joon also decides here whether WP-NODE is ported as a further baseline.
 | 2026-12-03 | `runner` | Round 2: the trajectory term leaves out the neighbors of invalid centers, `AbstractTerm.num_averaged`, one check of the evolution method's model class per loss, `evolution_required_model_type` | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
 | 2026-12-03 | `runner` | Round 2: `Evaluator` weights each term by `num_averaged`, and `val/loss` is the weighted sum of the aggregated terms | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
 | 2026-12-03 | `runner` | Round 2: `NeighborData` as the one optional field of `SegmentData`, one gather per segment, the batch functions as jitted methods, and the revised jit rule | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
+| 2026-12-03 | `runner` | Round 2: the method file `neighborhood.yaml` deleted | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |

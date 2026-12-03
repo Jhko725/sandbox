@@ -194,7 +194,7 @@ def test_open_raises_without_a_run(tmp_path):
 
 
 _CONFIGS = Path(__file__).resolve().parents[1] / "configs"
-_METHODS = ("vanilla", "dyslim", "neighborhood", "efficient_neighborhood")
+_METHODS = ("vanilla", "dyslim", "efficient_neighborhood")
 _DATA = tuple(
     sorted(
         path.stem for path in (_CONFIGS / "data").glob("*.yaml") if path.stem != "base"
@@ -202,7 +202,7 @@ _DATA = tuple(
 )
 _SPLITS = ("train", "validation", "test")
 # The methods whose method file has a `selection` block, and so a neighbor table.
-_NEIGHBOR_METHODS = ("neighborhood", "efficient_neighborhood")
+_NEIGHBOR_METHODS = ("efficient_neighborhood",)
 
 
 def _compose(*overrides: str) -> DictConfig:

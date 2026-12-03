@@ -1,4 +1,5 @@
-# One training run: `uv run python scripts/train.py method=neighborhood data=lorenz63`.
+# One training run:
+# `uv run python scripts/train.py method=efficient_neighborhood data=lorenz63`.
 # Hydra owns the run directory, and the run's configuration, metadata and checkpoints
 # land there (decision 10.10 of the plan of `runner`). The directory is readable and
 # holds no digest: the digests of the data are in the run's metadata.

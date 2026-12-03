@@ -1,6 +1,6 @@
 """Train one run from the configuration tree ``configs/``.
 
-    uv run python scripts/train.py method=neighborhood data=lorenz63 seed=1
+    uv run python scripts/train.py method=efficient_neighborhood data=lorenz63 seed=1
     uv run python scripts/train.py method=vanilla resume=true training.num_steps=8000
     uv run python scripts/train.py -m seed=0,1,2     # one SLURM job per seed
 
