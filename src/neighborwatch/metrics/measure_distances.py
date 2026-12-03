@@ -1,3 +1,5 @@
+"""Distances between two empirical distributions given by samples."""
+
 import jax
 import jax.numpy as jnp
 import ott
@@ -8,25 +10,29 @@ from jaxtyping import Array, Float
 def maximum_mean_discrepancy(
     x: Float[Array, "batch dim *rest"],
     y: Float[Array, "batch dim *rest"],
-    bandwidth: tuple[float, ...] = (0.2, 0.5, 0.9, 1.3),
+    # `jax.jit` passes the bandwidths to the traced function as scalar arrays.
+    bandwidth: tuple[float | Float[Array, ""], ...] = (0.2, 0.5, 0.9, 1.3),
 ) -> Float[Array, ""]:
-    """Maximum Mean Discrepancy. Adapted from the DySLIM source code:
-    https://github.com/google-research/swirl-dynamics/blob/main/swirl_dynamics/projects/ergodic/measure_distances.py
+    """The empirical maximum mean discrepancy (MMD) of two samples of equal size, with
+    a multiscale inverse multiquadric kernel.
 
-    Empirical maximum mean discrepancy. The lower the result the more evidence
-    that
-    distributions are the same.
-    Input arrays are reshaped to dimension: `batch_size x -1`, where `-1`
-    indicates that all non-batch dimensions are flattened.
-    This implementation was adapted from [1].
+    The kernel of two points at the squared distance `d` is the sum over the bandwidths
+    `a` of ``a**2 / (a**2 + d)``. The result is the V-statistic: the mean of the kernel
+    within `x` plus the mean within `y`, minus twice the mean between them, with the
+    diagonal terms included. The lower the result, the more the samples support one
+    distribution. The implementation is adapted from the DySLIM code of Schiff et al.
+    2024 (ICML), at
+    https://github.com/google-research/swirl-dynamics/blob/main/swirl_dynamics/projects/ergodic/measure_distances.py.
 
-    Args:
-        x: first sample, distribution P
-        y: second sample, distribution Q
-        bandwidth: Multiscale levels for the bandwidth.
+    **Arguments:**
 
-    Returns:
-        mmd value.
+    - `x`: the first sample; the axes after the first are flattened into one.
+    - `y`: the second sample, of the same shape as `x`.
+    - `bandwidth`: the bandwidths of the multiscale kernel.
+
+    **Returns:**
+
+    The MMD.
     """
     # Samples x and y are of size `batch_size x state_space_dim`, e.g. for Lorenz
     # system `state_space_dim` is `3`, for KS it is `xspan x 1`, for NS it is
@@ -56,18 +62,26 @@ def maximum_mean_discrepancy(
 
 
 @jax.jit
-def sinkhorn_divergence(p: Float[Array, "batch dim"], q: Float[Array, "batch dim"]):
-    """
-    Compute the empirical Sinkhorn divergence between two arrays p, q corresponding to
-    samples from two distributions P, Q.
+def sinkhorn_divergence(
+    p: Float[Array, "num_p dim"], q: Float[Array, "num_q dim"]
+) -> Float[Array, ""]:
+    """The Sinkhorn divergence of two samples, with the default settings of ott-jax.
 
-    This quantity is useful because it is well-defined for distributions with
-    non-overlapping supports.
+    The divergence stays well defined for distributions whose supports do not overlap.
+    The cost is the squared Euclidean distance of `ott.geometry.pointcloud.PointCloud`,
+    and the regularization `epsilon` is ott-jax's default, 0.05 times the standard
+    deviation of the cost matrix. The implementation is from the DySLIM code of Schiff
+    et al. 2024 (ICML), at
+    https://github.com/google-research/swirl-dynamics/blob/main/swirl_dynamics/projects/ergodic/measure_distances.py.
 
-    The implementation is from [1], which is part of the original implementation of
-    DySLIM (Schiff et al. 2024; the reference is in ``docs/references.md``).
+    **Arguments:**
 
-    [1] https://github.com/google-research/swirl-dynamics/blob/main/swirl_dynamics/projects/ergodic/measure_distances.py
+    - `p`: the first sample, one point per row.
+    - `q`: the second sample, one point per row.
+
+    **Returns:**
+
+    The Sinkhorn divergence.
     """
     return ott.tools.sinkhorn_divergence.sinkhorn_divergence(
         ott.geometry.pointcloud.PointCloud,  # geom,
@@ -78,7 +92,26 @@ def sinkhorn_divergence(p: Float[Array, "batch dim"], q: Float[Array, "batch dim
 
 
 @jax.jit
-def sinkhorn(x, y):
+def sinkhorn(
+    x: Float[Array, "num_x dim"], y: Float[Array, "num_y dim"]
+) -> Float[Array, ""]:
+    """The Sinkhorn divergence of two samples, with a regularization relative to the
+    spread of the cost.
+
+    The cost is the squared Euclidean distance of `ott.geometry.pointcloud.PointCloud`,
+    and the regularization `epsilon` is the standard deviation of the cost matrix. The
+    Sinkhorn iterations run in the log domain, for at most 2000 iterations, to the
+    threshold 0.001 of ott-jax.
+
+    **Arguments:**
+
+    - `x`: the first sample, one point per row.
+    - `y`: the second sample, one point per row.
+
+    **Returns:**
+
+    The Sinkhorn divergence.
+    """
     return ott.tools.sinkhorn_divergence.sinkhorn_divergence(
         ott.geometry.pointcloud.PointCloud,
         x=x,
