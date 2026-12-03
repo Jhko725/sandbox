@@ -4,6 +4,7 @@ resumable from any step, validation batches that cover the segments at the start
 trainer steps on the training batches of each kind of loss.
 """
 
+import inspect
 import itertools
 from typing import cast
 
@@ -15,13 +16,7 @@ import optax
 import pytest
 from helpers import linear_ode, lorenz63_dataset, SOLVER, training_view
 from jaxtyping import PRNGKeyArray
-from neighborwatch.data.loaders import (
-    Batch,
-    draw_batch,
-    SegmentData,
-    training_batches,
-    validation_batches,
-)
+from neighborwatch.data.loaders import Batch, NeighborData, SegmentData
 from neighborwatch.data.view import DatasetView
 from neighborwatch.losses import (
     Loss,
@@ -67,14 +62,10 @@ def neighbor_data(
     view: DatasetView, table: NeighborTable, offset: float = 0.0
 ) -> SegmentData:
     """The training set, shifted by `offset`, with the neighbor table `table`."""
-    return SegmentData.build(
-        view.t,
-        view.noisy + offset,
-        _ROLLOUT_STEPS,
-        neighbor_table=table,
-        num_neighbors=_NUM_NEIGHBORS,
-        neighbor_rollout_steps=_NEIGHBOR_ROLLOUT_STEPS,
+    neighbors = NeighborData.build(
+        view.noisy, table, _NUM_NEIGHBORS, _NEIGHBOR_ROLLOUT_STEPS
     )
+    return SegmentData.build(view.t, view.noisy + offset, _ROLLOUT_STEPS, neighbors)
 
 
 def assert_batches_equal(first: list[Batch], second: list[Batch]) -> None:
@@ -89,9 +80,9 @@ def test_training_batches_resume_at_a_step(view: DatasetView, table: NeighborTab
     third on."""
     data = neighbor_data(view, table)
     key = jax.random.key(1)
-    fresh = list(itertools.islice(training_batches(data, key, _BATCH_SIZE), 3, 6))
+    fresh = list(itertools.islice(data.training_batches(key, _BATCH_SIZE), 3, 6))
     resumed = list(
-        itertools.islice(training_batches(data, key, _BATCH_SIZE, start_step=3), 3)
+        itertools.islice(data.training_batches(key, _BATCH_SIZE, start_step=3), 3)
     )
     assert_batches_equal(fresh, resumed)
 
@@ -102,11 +93,11 @@ def test_a_key_fixes_the_training_batches(view: DatasetView, table: NeighborTabl
 
     def first_three(key: PRNGKeyArray) -> list[Batch]:
         """The first three training batches from `key`."""
-        return list(itertools.islice(training_batches(data, key, _BATCH_SIZE), 3))
+        return list(itertools.islice(data.training_batches(key, _BATCH_SIZE), 3))
 
     assert_batches_equal(first_three(jax.random.key(1)), first_three(jax.random.key(1)))
-    first = draw_batch(data, jax.random.key(1), _BATCH_SIZE)
-    other = draw_batch(data, jax.random.key(2), _BATCH_SIZE)
+    first = data.draw_batch(jax.random.key(1), _BATCH_SIZE)
+    other = data.draw_batch(jax.random.key(2), _BATCH_SIZE)
     assert not np.array_equal(first.centers, other.centers)
 
 
@@ -120,7 +111,7 @@ def test_validation_batches_cover_the_strided_segments_once(
     table every center is valid and no batch has neighbors."""
     data = neighbor_data(view, table) if with_table else plain_data(view)
     batch_size = 7
-    batches = validation_batches(data, jax.random.key(3), batch_size)
+    batches = data.validation_batches(jax.random.key(3), batch_size)
     u = np.asarray(view.noisy)
     t = np.asarray(view.t)
     num_times = t.shape[0]
@@ -150,7 +141,7 @@ def test_validation_batches_cover_the_strided_segments_once(
     sizes = [batch.centers.shape[0] for batch in batches]
     assert sizes[:-1] == [batch_size] * (len(sizes) - 1)
     assert 0 < sizes[-1] < batch_size
-    assert_batches_equal(batches, validation_batches(data, jax.random.key(3), 7))
+    assert_batches_equal(batches, data.validation_batches(jax.random.key(3), 7))
     if not with_table:
         assert all(batch.neighbors is None for batch in batches)
         assert all(bool(batch.valid.all()) for batch in batches)
@@ -161,7 +152,10 @@ def test_the_draw_compiles_once_for_data_of_the_same_shapes(
 ):
     """A second `SegmentData` with other values and the same shapes runs the program
     of the first: the arrays are leaves, and the static counts are equal."""
-    counted = eqx.debug.assert_max_traces(draw_batch, max_traces=1)
+    # The body of the jitted method, counted under a jit of its own.
+    counted = eqx.debug.assert_max_traces(
+        inspect.unwrap(SegmentData.draw_batch), max_traces=1
+    )
     draw = eqx.filter_jit(counted)
     first = draw(neighbor_data(view, table), jax.random.key(0), _BATCH_SIZE)
     second = draw(neighbor_data(view, table, 1.0), jax.random.key(0), _BATCH_SIZE)
@@ -212,7 +206,7 @@ def test_three_trainer_steps_on_training_batches_are_finite(
     trainer = Trainer(optax.adabelief(2e-3), loss)
     trainer.train(
         model,
-        training_batches(data, jax.random.key(4), _BATCH_SIZE),
+        data.training_batches(jax.random.key(4), _BATCH_SIZE),
         num_steps=3,
         logger=logger,
     )

@@ -26,8 +26,11 @@ that enforce them here are in `docs/coding-standards.md`.
 
 ## Python and JAX
 
-- A naturally jit- and vmap-compatible function is left undecorated, so the caller jits
-  at the level it wants; a host-side driver pre-jits the stages it calls.
+- Jit where the host calls in. A function that a host-side loop calls as its unit of
+  work (a training step, a batch draw, the metrics of a batch) carries `eqx.filter_jit`
+  itself. Everything it calls is left undecorated, so it compiles as part of its
+  caller. Joon revised this rule on 2026-12-03 for this repository; his global
+  `CLAUDE.md` may still carry the earlier wording.
 - jaxtyping annotations on every signature, test strategies and helpers included, and
   the annotation states the true shape.
 - Trainable parameters: one unconstrained leaf, `constrain(raw)` as the single

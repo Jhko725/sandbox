@@ -1,19 +1,13 @@
 """The loader's neighbor draws: fixed by a key, distinct stored neighbors with a full
 neighbor rollout, and uniform over the eligible neighbors of a center."""
 
-import equinox as eqx
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
 from helpers import lorenz63_dataset, TOL, training_view
 from jaxtyping import Bool, Float, Int, PRNGKeyArray
-from neighborwatch.data.loaders import (
-    Batch,
-    gather_batch,
-    SegmentData,
-    validation_batches,
-)
+from neighborwatch.data.loaders import Batch, NeighborData, SegmentData
 from neighborwatch.data.view import DatasetView
 from neighborwatch.neighborhood.selection import build_neighbor_table, SelectionSettings
 from neighborwatch.neighborhood.table import NeighborTable
@@ -52,20 +46,16 @@ def table(view: DatasetView) -> NeighborTable:
 
 def neighbor_data(view: DatasetView, table: NeighborTable) -> SegmentData:
     """The training set as `SegmentData` that draws `_NUM_NEIGHBORS` neighbors."""
-    return SegmentData.build(
-        view.t,
-        view.noisy,
-        _ROLLOUT_STEPS,
-        neighbor_table=table,
-        num_neighbors=_NUM_NEIGHBORS,
-        neighbor_rollout_steps=_NEIGHBOR_ROLLOUT_STEPS,
+    neighbors = NeighborData.build(
+        view.noisy, table, _NUM_NEIGHBORS, _NEIGHBOR_ROLLOUT_STEPS
     )
+    return SegmentData.build(view.t, view.noisy, _ROLLOUT_STEPS, neighbors)
 
 
 def first_batch(data: SegmentData, key: PRNGKeyArray, batch_size: int) -> Batch:
     """The first validation batch of `data` of at most `batch_size` centers, with the
     neighbors drawn from the key `key`."""
-    return validation_batches(data, key, batch_size)[0]
+    return data.validation_batches(key, batch_size)[0]
 
 
 def point_indices(
@@ -109,9 +99,15 @@ def test_a_key_fixes_the_draws(view: DatasetView, table: NeighborTable):
 
 @pytest.fixture(scope="module")
 def full_batch(view: DatasetView, table: NeighborTable) -> Batch:
-    """One batch of every validation segment of the training set."""
+    """One batch of every segment of the training set, trajectory by trajectory."""
     data = neighbor_data(view, table)
-    return first_batch(data, jax.random.key(0), data.u.shape[0] * data.u.shape[1])
+    per_trajectory = data.num_segments_per_trajectory
+    num_trajectories = data.u.shape[0]
+    return data.gather_batch(
+        jnp.repeat(jnp.arange(num_trajectories), per_trajectory),
+        jnp.tile(jnp.arange(per_trajectory), num_trajectories),
+        jax.random.key(0),
+    )
 
 
 def test_drawn_neighbors_are_distinct_stored_neighbors_with_a_full_rollout(
@@ -164,11 +160,10 @@ def test_draws_are_uniform_over_eligible_neighbors(
     # Every batch is `_DRAWS_PER_BATCH` copies of the center, the first trajectory's.
     trajectory_index = jnp.zeros(_DRAWS_PER_BATCH, dtype=int)
     time_index = jnp.full(_DRAWS_PER_BATCH, center)
-    gather = eqx.filter_jit(gather_batch)
     drawn = []
     for i in range(_NUM_BATCHES):
-        batch = gather(
-            data, trajectory_index, time_index, jax.random.fold_in(jax.random.key(0), i)
+        batch = data.gather_batch(
+            trajectory_index, time_index, jax.random.fold_in(jax.random.key(0), i)
         )
         assert batch.neighbors is not None
         drawn.append(point_indices(np.asarray(batch.neighbors[:, 0]), view.noisy))

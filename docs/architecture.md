@@ -52,8 +52,8 @@ src/neighborwatch/
 ├── linalg.py         modified Gram-Schmidt
 ├── data/             dataset (TimeSeriesDataset, to_hdf5, from_hdf5,
 │                     generate_ode_dataset) · view (DatasetView) · loaders
-│                     (Batch, SegmentData, draw_batch, gather_batch,
-│                     training_batches, validation_batches)
+│                     (Batch, NeighborData, SegmentData with draw_batch,
+│                     gather_batch, training_batches, validation_batches)
 ├── models/           abstract (AbstractDynamicsModel, AbstractJacobianModel,
 │                     AbstractVectorFieldModel) · neuralode (NeuralODE) · build
 │                     (build_mlp, build_neural_ode)
@@ -114,8 +114,8 @@ from the training states, and builds one `DatasetView` for each file with that
 standardization, the noise level and the noise seed. `RunKeys.from_seed(cfg.seed)` gives
 the keys of the run. For a method with a `selection` block, `load_or_build_table` reads or
 builds the neighbor table of the training set, and `validation_table` builds the one of
-the validation set with the training radii. Each view and its table become a
-`SegmentData`, a record of device arrays. `cfg.method.loss` is a `Loss`: its `rollout`
+the validation set with the training radii. Each view becomes a `SegmentData`, a
+record of device arrays, which holds the table's eligible slots as a `NeighborData`. `cfg.method.loss` is a `Loss`: its `rollout`
 makes one `Prediction` per batch, and its terms are weighted and summed. `Loss.check`
 runs against the model and both data records.
 

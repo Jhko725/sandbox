@@ -15,7 +15,7 @@ from hypothesis import given
 from hypothesis.extra.numpy import arrays
 from jaxtyping import Array, Float
 from neighborwatch.continuous import Lorenz63, SolverConfig
-from neighborwatch.data.loaders import Batch, SegmentData
+from neighborwatch.data.loaders import Batch, NeighborData, SegmentData
 from neighborwatch.losses import (
     AbstractNeighborhoodDiscrepancy,
     AbstractTerm,
@@ -347,14 +347,7 @@ def test_rollout_counts_below_one_or_beyond_the_rollout_raise():
     with pytest.raises(
         ValueError, match=r"neighbor_rollout_steps must lie in \[1, 3\]"
     ):
-        SegmentData.build(
-            t,
-            u,
-            3,
-            neighbor_table=table,
-            num_neighbors=1,
-            neighbor_rollout_steps=4,
-        )
+        SegmentData.build(t, u, 3, NeighborData.build(u, table, 1, 4))
 
 
 @given(displacements=neighborhoods(_NUM_NEIGHBORS, _DIM))

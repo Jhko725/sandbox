@@ -39,7 +39,7 @@ import equinox as eqx
 from omegaconf import DictConfig, OmegaConf
 
 from ..data.dataset import TimeSeriesDataset
-from ..data.loaders import Batch, SegmentData, training_batches, validation_batches
+from ..data.loaders import Batch, NeighborData, SegmentData
 from ..data.view import DatasetView
 from ..models import AbstractDynamicsModel
 from ..neighborhood.selection import (
@@ -361,15 +361,13 @@ class Experiment:
         state = trainer.init(model)
         if resume:
             state = run.restore(state)
-        batches = training_batches(
-            train_data, keys.loader, cfg.method.batch_size, start_step=int(state.step)
+        batches = train_data.training_batches(
+            keys.loader, cfg.method.batch_size, start_step=int(state.step)
         )
         evaluator = Evaluator(
             trainer.loss,
-            validation_batches(
-                validation_data,
-                keys.validation_draws,
-                cfg.training.validation_batch_size,
+            validation_data.validation_batches(
+                keys.validation_draws, cfg.training.validation_batch_size
             ),
         )
         return cls(run, trainer, state, batches, evaluator)
@@ -522,14 +520,15 @@ def _segment_data(
     """The `SegmentData` of the noisy states of `view`, with the rollout of
     ``training.rollout_steps``, and with `table` and the method's ``num_neighbors``
     and ``loss.neighbor_rollout_steps``, which are null without a table."""
-    return SegmentData.build(
-        view.t,
-        view.noisy,
-        cfg.training.rollout_steps,
-        neighbor_table=table,
-        num_neighbors=cfg.method.num_neighbors,
-        neighbor_rollout_steps=cfg.method.loss.neighbor_rollout_steps,
-    )
+    neighbors = None
+    if table is not None:
+        neighbors = NeighborData.build(
+            view.noisy,
+            table,
+            cfg.method.num_neighbors,
+            cfg.method.loss.neighbor_rollout_steps,
+        )
+    return SegmentData.build(view.t, view.noisy, cfg.training.rollout_steps, neighbors)
 
 
 def _trainer(cfg: DictConfig) -> Trainer:

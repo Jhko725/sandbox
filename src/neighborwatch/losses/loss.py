@@ -136,17 +136,17 @@ class Loss(eqx.Module):
             )
         if not term.needs_neighbors:
             return problems
-        if data.table_indices is None or data.neighbor_rollout_steps is None:
+        if data.neighbors is None:
             problems.append(
                 f"term {name!r} needs neighbors, and the data have no neighbor table"
             )
         elif (
             self.neighbor_rollout_steps is not None
-            and data.neighbor_rollout_steps < self.neighbor_rollout_steps
+            and data.neighbors.neighbor_rollout_steps < self.neighbor_rollout_steps
         ):
             problems.append(
                 f"term {name!r} needs neighbors over {self.neighbor_rollout_steps} "
-                f"steps, and the data hold {data.neighbor_rollout_steps}"
+                f"steps, and the data hold {data.neighbors.neighbor_rollout_steps}"
             )
         return problems
 
