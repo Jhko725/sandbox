@@ -22,6 +22,7 @@ vanilla.
 import math
 import sys
 from copy import replace
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import cast
 
@@ -34,9 +35,10 @@ import pytest
 from helpers import lorenz63_dataset, TOL
 from jaxtyping import Array, Float, Int
 from neighborwatch.data.loaders import Batch
+from neighborwatch.experiment.experiment import Experiment, load_model
 from neighborwatch.experiment.instantiate import instantiate
 from neighborwatch.experiment.logging import build_logger
-from neighborwatch.experiment.run import Experiment, load_model, Run
+from neighborwatch.experiment.run import Run
 from neighborwatch.experiment.seeds import RunKeys
 from neighborwatch.losses import Loss, rollout
 from neighborwatch.models import AbstractDynamicsModel
@@ -115,7 +117,12 @@ def test_build_logger_with_wandb_disabled_prints_without_wandb(
         {
             "training": {
                 "print_every": 1,
-                "wandb": {"mode": "disabled", "project": "p", "entity": None},
+                "wandb": {
+                    "mode": "disabled",
+                    "project": "p",
+                    "entity": None,
+                    "group": "g",
+                },
             }
         }
     )
@@ -127,19 +134,23 @@ def test_build_logger_with_wandb_disabled_prints_without_wandb(
 
 
 def test_a_run_holds_its_configuration_and_metadata_and_reopens(tmp_path):
-    """`Run.from_config` writes the configuration and the metadata, and `Run.open`
-    reads back the same."""
+    """`Run.from_config` writes the configuration and the metadata with the time of
+    the start, and `Run.open` reads back the same."""
+    before = datetime.now(UTC).replace(microsecond=0)
     run = Run.from_config(_CONFIG, tmp_path / "run", _METADATA)
     assert Run.exists(run.dir)
     reopened = Run.open(run.dir)
     assert reopened.cfg == _CONFIG
+    started_at = reopened.metadata.pop("started_at")
     assert reopened.metadata == _METADATA
+    assert before <= datetime.fromisoformat(started_at) <= datetime.now(UTC)
     assert reopened.latest_step() is None
 
 
 def test_a_second_run_raises_and_resume_records_the_changes(tmp_path):
     """A second `from_config` in the directory of a run raises `FileExistsError`;
-    with ``resume=True`` it continues the run and records the changed key."""
+    with ``resume=True`` it continues the run, records the changed key and the time
+    of the resume, and keeps the time of the start."""
     run = Run.from_config(_CONFIG, tmp_path, _METADATA)
     with pytest.raises(FileExistsError):
         Run.from_config(_CONFIG, tmp_path, _METADATA)
@@ -152,6 +163,9 @@ def test_a_second_run_raises_and_resume_records_the_changes(tmp_path):
     assert record["from_step"] == 2
     assert record["config_changes"] == {"training.num_steps": [4, 6]}
     assert len(record["history"]) == 1
+    assert resumed.metadata["started_at"] == run.metadata["started_at"]
+    started_at = datetime.fromisoformat(run.metadata["started_at"])
+    assert datetime.fromisoformat(record["at"]) >= started_at
 
 
 def test_an_empty_or_hydra_only_directory_is_not_a_run(tmp_path):

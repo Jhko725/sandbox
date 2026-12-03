@@ -7,9 +7,10 @@
 Hydra owns the run directory, ``results/<data>/noise=<level>/<method>/<tag>/seed=<k>``
 (``configs/train.yaml``), and the run's configuration, metadata and checkpoints land
 there. A directory that already holds a run is refused unless ``resume=true``; a
-variant of a run gets another ``tag``. Under a multirun the wandb group is the name of
-the sweep directory. The data files must exist: ``scripts/data_generation`` writes
-them.
+variant of a run gets another ``tag``. The wandb group of a run is
+``training.wandb.group``, by default its data set, method and tag, so the seeds of one
+configuration are one group. The data files must exist: ``scripts/data_generation``
+writes them.
 """
 
 import logging
@@ -18,9 +19,7 @@ from pathlib import Path
 import hydra
 import jax
 from hydra.core.hydra_config import HydraConfig
-from hydra.types import RunMode
-from neighborwatch.experiment.logging import build_logger
-from neighborwatch.experiment.run import Experiment
+from neighborwatch.experiment.experiment import Experiment
 from omegaconf import DictConfig
 
 
@@ -37,22 +36,8 @@ def main(cfg: DictConfig) -> None:
     # Select the GPU before the first array exists, as train_baselines.py did.
     if cfg.gpu_id != "auto":
         jax.config.update("jax_default_device", jax.devices("gpu")[cfg.gpu_id])
-    hydra_config = HydraConfig.get()
-    run_dir = Path(hydra_config.runtime.output_dir)
-    group = (
-        Path(hydra_config.sweep.dir).name
-        if hydra_config.mode == RunMode.MULTIRUN
-        else None
-    )
-    experiment = Experiment.from_config(cfg, run_dir, resume=cfg.resume)
-    # The script builds the logger itself to pass the wandb group, and so finishes
-    # the wandb run itself.
-    logger, wandb_run = build_logger(cfg, run_dir, group=group)
-    try:
-        experiment.train(logger)
-    finally:
-        if wandb_run is not None:
-            wandb_run.finish()
+    run_dir = Path(HydraConfig.get().runtime.output_dir)
+    Experiment.from_config(cfg, run_dir, resume=cfg.resume).train()
 
 
 if __name__ == "__main__":

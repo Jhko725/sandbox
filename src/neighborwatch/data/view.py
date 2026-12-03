@@ -8,6 +8,7 @@ train on the same data when their views have the same digest.
 """
 
 import hashlib
+from copy import replace
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -53,6 +54,40 @@ class DatasetView:
     num_trajectories: int | None
     noise_level: float
     noise_seed: int
+
+    @classmethod
+    def training(
+        cls,
+        dataset: TimeSeriesDataset,
+        *,
+        num_trajectories: int | None = None,
+        noise_level: float,
+        noise_seed: int,
+    ) -> "DatasetView":
+        """The view of `dataset` in the standardization of its own trajectories, the
+        first `num_trajectories` of them, so that it is the source of its statistics.
+
+        **Arguments:**
+
+        - `dataset`: the training set.
+        - `num_trajectories`: the number of trajectories used, or `None` for all.
+        - `noise_level`: the standard deviation of the noise in the standardized
+            coordinates.
+        - `noise_seed`: the seed of the noise.
+        """
+        return cls(
+            dataset=dataset,
+            standardization=Standardization.compute(dataset.u[:num_trajectories]),
+            num_trajectories=num_trajectories,
+            noise_level=noise_level,
+            noise_seed=noise_seed,
+        )
+
+    def with_dataset(self, dataset: TimeSeriesDataset) -> "DatasetView":
+        """The view of every trajectory of `dataset` in the standardization, the noise
+        level and the noise seed of this view, as a validation or a test set is seen
+        beside its training set."""
+        return replace(self, dataset=dataset, num_trajectories=None)
 
     def __post_init__(self) -> None:
         """**Raises:**

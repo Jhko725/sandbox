@@ -24,19 +24,15 @@ from ..training.loggers import (
 )
 
 
-def build_logger(
-    cfg: DictConfig, run_dir: Path, *, group: str | None = None
-) -> tuple[Logger, Any]:
+def build_logger(cfg: DictConfig, run_dir: Path) -> tuple[Logger, Any]:
     """The run's logger and the wandb run that it logs to, if any.
 
     **Arguments:**
 
     - `cfg`: the composed configuration; ``training.print_every`` and
-        ``training.wandb`` (``mode``, ``project``, ``entity``) are read, and the
-        resolved configuration is recorded on the wandb run.
+        ``training.wandb`` (``mode``, ``project``, ``entity``, ``group``) are read,
+        and the resolved configuration is recorded on the wandb run.
     - `run_dir`: the run directory, wandb's ``dir``.
-    - `group`: the wandb group; the script passes the sweep directory's name under a
-        multirun.
 
     **Returns:**
 
@@ -57,7 +53,7 @@ def build_logger(
             # A composed configuration resolves to a mapping with string keys;
             # OmegaConf types the result as any container. Type-level only.
             config=cast(dict[str, Any], OmegaConf.to_container(cfg, resolve=True)),
-            group=group,
+            group=training.wandb.group,
         )
         loggers.append(WandbLogger(wandb_run))
     return DelayedLogger(MultiLogger(*loggers)), wandb_run

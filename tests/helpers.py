@@ -18,7 +18,6 @@ from neighborwatch.continuous import (
 from neighborwatch.data.dataset import generate_ode_dataset, TimeSeriesDataset
 from neighborwatch.data.view import DatasetView
 from neighborwatch.models import NeuralODE
-from neighborwatch.transforms import Standardization
 
 
 # Tolerances (float64 throughout). Every tolerance in the suite is an entry here, used
@@ -147,10 +146,8 @@ def training_view(
     noise_seed: int = 0,
 ) -> DatasetView:
     """The view of `dataset` standardized by the statistics of its own trajectories."""
-    count = len(dataset) if num_trajectories is None else num_trajectories
-    return DatasetView(
-        dataset=dataset,
-        standardization=Standardization.compute(dataset.u[:count]),
+    return DatasetView.training(
+        dataset,
         num_trajectories=num_trajectories,
         noise_level=noise_level,
         noise_seed=noise_seed,

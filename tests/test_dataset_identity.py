@@ -156,12 +156,20 @@ def test_a_trajectory_count_outside_the_file_raises(
 def test_the_training_view_is_the_source_of_its_statistics(clean: TimeSeriesDataset):
     """A view standardized by the statistics of its own trajectories is their source;
     the view of another file, or of fewer trajectories, under that standardization is
-    not."""
+    not. `with_dataset` gives the view of every trajectory of another file with the
+    standardization and the noise of the training view."""
     view = training_view(clean, num_trajectories=6)
 
     assert view.is_statistics_source
-    assert not replace(view, dataset=reversed_dataset(clean)).is_statistics_source
     assert not replace(view, num_trajectories=5).is_statistics_source
+    other = reversed_dataset(clean)
+    validation = view.with_dataset(other)
+    assert not validation.is_statistics_source
+    assert validation.dataset is other
+    assert validation.num_trajectories is None
+    assert validation.standardization is view.standardization
+    assert validation.noise_level == view.noise_level
+    assert validation.noise_seed == view.noise_seed
 
 
 def test_a_dataset_survives_a_write_and_a_load(

@@ -51,7 +51,8 @@ src/neighborwatch/
 ├── transforms/       AbstractBijection, Standardization, TransformedODE
 ├── linalg.py         modified Gram-Schmidt
 ├── data/             dataset (TimeSeriesDataset, to_hdf5, from_hdf5,
-│                     generate_ode_dataset) · view (DatasetView) · loaders
+│                     generate_ode_dataset) · view (DatasetView with training and with_dataset) ·
+│                     loaders
 │                     (Batch, NeighborData, SegmentData with draw_batch,
 │                     gather_batch, training_batches, validation_batches)
 ├── models/           abstract (AbstractDynamicsModel, AbstractJacobianModel,
@@ -68,7 +69,8 @@ src/neighborwatch/
 ├── training/         trainer (Trainer, TrainerState) · schedules (Constant) ·
 │                     loggers · checkpoint (OrbaxCheckpointer) · evaluation
 │                     (Evaluator)
-├── experiment/       run (Run, Experiment, load_run, load_model) · instantiate
+├── experiment/       run (Run) · experiment (Experiment, load_run, load_model) ·
+│                     provenance (run_metadata, git_state) · instantiate
 │                     (instantiate) · logging (build_logger) · seeds (RunKeys)
 ├── utils/            array · tree · hashing (hash_arrays)
 ├── io.py             load a model from a checkpoint of the old trainer (load_model,
@@ -109,9 +111,10 @@ tree; the tag `iclr2027-submission` keeps the state in which they ran.
 builds one `TimeSeriesDataset` per split and writes each with `to_hdf5`, which stores
 the content hash. `scripts/train.py` composes `configs/train.yaml` and calls
 `Experiment.from_config` with Hydra's output directory, which is the run directory.
-`from_config` loads the training and the validation file, computes a `Standardization`
-from the training states, and builds one `DatasetView` for each file with that
-standardization, the noise level and the noise seed. `RunKeys.from_seed(cfg.seed)` gives
+`from_config` loads the training and the validation file. `DatasetView.training`
+computes a `Standardization` from the training states, and `with_dataset` gives the
+view of the validation file with that standardization, the noise level and the noise
+seed. `RunKeys.from_seed(cfg.seed)` gives
 the keys of the run. For a method with a `selection` block, `load_or_build_table` reads or
 builds the neighbor table of the training set, and `validation_table` builds the one of
 the validation set with the training radii. Each view becomes a `SegmentData`, a

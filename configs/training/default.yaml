@@ -17,3 +17,5 @@ wandb:
   mode: online
   project: ${data.name}_take3
   entity: jhko725
+  # The runs of one data set, method and tag, which differ in their seed, are one group.
+  group: ${data.name}/${method.name}/${tag}
