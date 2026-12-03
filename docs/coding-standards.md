@@ -1,7 +1,7 @@
 ---
 type: reference
 status: current
-updated: 2026-12-02
+updated: 2026-12-03
 sources:
   - "UniversalForceReconstruction docs/coding-standards.md at b80a341"
   - "plans/2026-11-30-conventions.md, sections 2 and 5"

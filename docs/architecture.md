@@ -1,7 +1,7 @@
 ---
 type: architecture
 status: current
-updated: 2026-12-02
+updated: 2026-12-03
 sources:
   - "docs/architecture.md of the branch docs-conventions at 5b78193"
   - "plans/2026-12-01-contracts.md"

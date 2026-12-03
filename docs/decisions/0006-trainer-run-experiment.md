@@ -1,7 +1,7 @@
 ---
 type: decision
-status: accepted
-updated: 2026-12-02
+status: amended
+updated: 2026-12-03
 id: ADR-0006
 sources:
   - "../plans/2026-12-02-runner.md"
@@ -33,16 +33,16 @@ sources:
 
 The trainer, the run object and the experiment layer of `deep_isochron` at `f762816` are copied into `training/` and `experiment/` and adapted. Each copied file names its source in its module docstring.
 
-- **The trainer.** `Trainer(optimizer, loss, schedule)` holds what defines a step. `TrainerState` holds what changes: the step, the model, the optimizer state and the schedule state. The state is one pytree, and a checkpoint is its array leaves. The step is a pure jitted function of the state and a batch. `Trainer.train` takes the batches from an iterable, a logger, a checkpointer and an evaluator, and `num_steps` has no default.
+- **The trainer.** `Trainer(optimizer, loss, schedule)` holds what defines a step. `TrainerState` holds what changes: the step, the model, the optimizer state and the schedule state. The state is one pytree, and a checkpoint is its array leaves. The step is a pure jitted function of the state and a batch. `Trainer.train` takes the batches from an iterable, a logger, a checkpointer and an evaluator. `num_steps` has no default and is the step at which the run ends, so a restored state takes the steps that remain.
 - **Loss weights.** The trainer reads the weights of each step from a schedule and passes them to `Loss`. `Constant` is the only schedule. With no schedule given, the trainer uses `Constant` at the loss's `default_weights`.
-- **The data are an argument.** `SegmentData` is one record of device arrays: the times, the trajectories and, with a neighbor table, the table's indices and the eligibility array. `draw_batch(data, key, batch_size)` is pure and jitted once, so one program serves every record of the same shapes. Centers are drawn uniformly with replacement. Batch `i` of a run is drawn with `jax.random.fold_in(loader_key, i)`.
+- **The data are an argument.** `SegmentData` is one record of device arrays: the times, the trajectories and, with a neighbor table, a `NeighborData` of the table's indices and the eligibility array. Its method `draw_batch(key, batch_size)` is pure and jitted with the record as an argument, so one program serves every record of the same shapes. Centers are drawn uniformly with replacement. Batch `i` of a run is drawn with `jax.random.fold_in(loader_key, i)`.
 - **Validation.** `validation_batches` returns the segments that start at steps `0, S, 2S, ...` of every validation trajectory, with `S` the rollout length, so each segment starts where the one before ends. The neighbors of each center are drawn once. The same batches are evaluated every `eval_every` steps, 50 by default.
-- **Checkpoint selection.** `Evaluator` reports `val/trajectory_loss`, the mean squared error of the predicted centers over all validation segments, computed with a plain `TrajectoryTerm` for every method. A run is selected on it. Each term of the method's loss is logged beside it as `val/<name>`, weighted over batches by the number of valid centers. Checkpoints are written at evaluations only, and the checkpointer keeps the latest and the best.
-- **One run seed.** `run_keys(seed)` derives five keys from `seed`: the model initialization, the training table, the validation table, the training batches and the neighbor draws of validation. The noise seed of the data stays separate.
-- **The run directory.** Hydra owns it: `results/<dataset>/noise=<level>/<method>/<tag>/seed=<k>`. It holds `config.yaml`, `metadata.json` and `checkpoints/`. The metadata record the content hash and the view digest of both data sets, the cache key of the neighbor table, the git commit and the versions of the numerical packages.
+- **Checkpoint selection.** `Evaluator` reports `val/trajectory_loss`, the mean squared error of the predicted centers over all validation segments, computed with a plain `TrajectoryTerm` for every method. A run is selected on it. Each term of the method's loss is logged beside it as `val/<name>`, weighted over batches by the number of items that the term averaged over (`AbstractTerm.num_averaged`, ADR-0005), and `val/loss` is the sum of these values at the default weights. Checkpoints are written at evaluations only, and the checkpointer keeps the latest and the best.
+- **One run seed.** `RunKeys.from_seed(seed)` derives five keys from `seed`: the model initialization, the training table, the validation table, the training batches and the neighbor draws of validation. The noise seed of the data stays separate.
+- **The run directory.** Hydra owns it: `results/<dataset>/noise=<level>/<method>/<tag>/seed=<k>`. It holds `config.yaml`, `metadata.json` and `checkpoints/`. The metadata record the time at which the run started and the time of each resume, the content hash and the view digest of both data sets, the cache key of the neighbor table, the git commit and the versions of the numerical packages.
 - **Collisions and resume.** `Run.from_config` raises `FileExistsError` for a directory that already holds a configuration file or checkpoints. A variant of a run gets another `tag`. `resume=true` continues from the latest checkpoint and records the configuration changes in the metadata.
-- **One place builds a run.** `Experiment.from_config(cfg, run_dir, resume=...)` turns the configuration into the views, the keys, the model, the tables, the data records, the loss, the trainer, the state, the batches and the evaluator, in that order. `build_logger` is the only other function under `src/` that reads a Hydra object. A method is a YAML file under `configs/method/`.
-- **Reopening a run.** `load_run(run_dir, step)` and `load_model(run_dir, step)` rebuild the state from the stored configuration and read no data file. `step` is `None` for the latest checkpoint, an integer, or `"best"`. The best step is the smallest kept step, which `OrbaxCheckpointer.best_step()` returns.
+- **One place builds a run.** `Experiment.from_config(cfg, run_dir, resume=...)` turns the configuration into the views, the keys, the model, the tables, the data records, the loss, the trainer, the state, the batches and the evaluator, in that order. `build_logger` is the only other function under `src/` that reads a Hydra object, and `Experiment.train` calls it. The wandb group is the configuration key `training.wandb.group`, by default the data set, the method and the tag. The layer has the modules `run`, `experiment`, `provenance`, `instantiate`, `logging` and `seeds`. A method is a YAML file under `configs/method/`.
+- **Reopening a run.** `load_run(run_dir, step)` and `load_model(run_dir, step)` rebuild the state from the stored configuration and read no data file. `step` is `None` for the latest checkpoint, an integer, or `"best"`. `OrbaxCheckpointer.best_step()` returns the best step, read from the metrics that Orbax stores with every kept step.
 
 The port differs from `deep_isochron` in four ways.
 
@@ -56,7 +56,7 @@ The port differs from `deep_isochron` in four ways.
 - Stored runs depend on this layout: the evaluation script of the branch `evaluation` reads `config.yaml`, `metadata.json` and `checkpoints/`.
 - Which checkpoint a run keeps changes for every method, because validation uses fixed segments and one metric. Runs of the old trainer are not comparable in their selection.
 - A run with another seed has another model initialization, another order of batches and, under the strategy `annulus`, another neighbor table.
-- The best step is read from the checkpoint directory, so nothing else records it. `best_step()` raises unless the checkpointer keeps one best checkpoint on a metric.
+- The best step is read from the checkpoint directory, so nothing else records it. `best_step()` raises when the checkpointer has no metric.
 - `orbax-checkpoint` is at least 0.12.4, where `Checkpointer` with preservation policies exists under `orbax.checkpoint.v1`.
 - The old trainer, the batching classes, `SegmentLoader` and `scripts/training/` are deleted. `scripts/analysis_lyapunov.py`, `scripts/analysis_sinkhorn.py` and `io.py` cannot read a run of the new trainer; the branch `evaluation` replaces them.
 - The trainer now has three copies: `deep_isochron`, `CONTEXT_FLUX_NO` and this repository. The roadmap lists a common package as an open topic.
@@ -70,8 +70,12 @@ The port differs from `deep_isochron` in four ways.
 - **Selection on each method's own loss.** The numbers are not comparable across methods.
 - **A digest of the data or of the configuration in the run path.** Hydra fixes the directory before the data are loaded, and a digest of the configuration gives names that nobody can read. This revises design round 7 (plan, decision 10.10).
 - **Overwriting a run that exists.** A collision is an error.
+- **A date in the run directory.** Every launch would get a new directory, so a collision would never be refused and a resume would have to name the date. The start time is in the metadata.
+- **`num_steps` as a number of further steps.** *Superseded* on 2026-12-03: the experiment layer subtracted the state's step so that the configuration's `num_steps` was the end of the run, and one name had two meanings.
+- **The wandb group from the sweep directory.** *Superseded* on 2026-12-03: the sweep directory is `results` for every multirun.
 - **A record of the best step in the run directory.** It would repeat what the checkpoint directory already says (plan, decision 10.13).
 
 ## History
 
 - 2026-12-02, `runner`: accepted. Joon settled the port and its adaptations in design rounds 7, 8 and 10 to 12 (plan, decisions 10.1 to 10.13).
+- 2026-12-03, `runner`, round 2: amended after Joon's review of round 1. `num_steps` is the final step; the experiment layer has six modules, which lifts assumption C1 of the plan; the wandb group comes from the configuration and the metadata record the start time; the best step is read from the stored metrics; `SegmentData` holds a `NeighborData` and its draws are methods; the evaluator weights each term by `num_averaged` ([`changes/2026-12-02-runner.md`](../changes/2026-12-02-runner.md), *Design*, Round 2).

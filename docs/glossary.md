@@ -1,7 +1,7 @@
 ---
 type: glossary
 status: current
-updated: 2026-12-02
+updated: 2026-12-03
 sources:
   - "Project file ICLR2027 submission.pdf, Section 4 and Appendices F and G.2"
   - "Project document claude/roadmap-and-glossary-contracts-2026-11-30.md, third revision"

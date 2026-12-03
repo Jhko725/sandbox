@@ -1,7 +1,7 @@
 ---
 type: index
 status: current
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 # Documentation index
@@ -44,7 +44,7 @@ None yet.
 | [`0003`](decisions/0003-dataset-identity.md) | amended | the dataset as the file with a content hash, and a view that owns the trajectory count, the standardization and the noise |
 | [`0004`](decisions/0004-neighbor-table.md) | amended | neighbor selection into a fixed-shape table that saves and loads itself, cached under a key of its inputs and, under `annulus`, of the PRNG key; one loader and one batch record |
 | [`0005`](decisions/0005-loss-of-terms.md) | amended | a loss is named weighted terms over one shared prediction; the neighborhood evolution is chosen apart from the discrepancy; rollouts in steps, and means over time without the initial step |
-| [`0006`](decisions/0006-trainer-run-experiment.md) | accepted | the trainer, the run directory and the experiment layer of `deep_isochron`; the data as an argument of the step; validation on fixed segments; one run seed |
+| [`0006`](decisions/0006-trainer-run-experiment.md) | amended | the trainer, the run directory and the experiment layer of `deep_isochron`; the data as an argument of the step; validation on fixed segments; one run seed |
 
 ### Superseded
 

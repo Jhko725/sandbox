@@ -1,7 +1,7 @@
 ---
 type: roadmap
 status: current
-updated: 2026-12-02
+updated: 2026-12-03
 sources:
   - "plans/2026-11-30-conventions.md"
   - "docs/roadmap.md of the branch docs-conventions at 5b78193"
@@ -276,3 +276,4 @@ ICML, Joon also decides here whether WP-NODE is ported as a further baseline.
 | 2026-12-03 | `runner` | Round 2: `NeighborData` as the one optional field of `SegmentData`, one gather per segment, the batch functions as jitted methods, and the revised jit rule | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
 | 2026-12-03 | `runner` | Round 2: the method file `neighborhood.yaml` deleted | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
 | 2026-12-03 | `runner` | Round 2: the experiment layer split into `run.py`, `experiment.py` and `provenance.py`; `DatasetView.training` and `with_dataset`; the wandb group from the configuration; `started_at` in the run's metadata | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
+| 2026-12-03 | `runner` | Round 2: the documents of the round, with ADR-0004 to ADR-0006 amended and finding F19 | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |

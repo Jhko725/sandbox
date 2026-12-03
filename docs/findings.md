@@ -1,7 +1,7 @@
 ---
 type: findings
 status: current
-updated: 2026-12-02
+updated: 2026-12-03
 sources:
   - "docs/findings.md of the branch docs-conventions at 5b78193, rows F1 to F4"
   - "plans/2026-11-30-conventions.md, unit 3, rows F5 to F10"
@@ -22,7 +22,8 @@ to that commit. Rows F11 and F12 are two rows of the same plan's table that came
 the reviews of the submission; they were added on 2026-12-01, and
 [`papers/watch-your-neighbors.md`](papers/watch-your-neighbors.md) holds them as D5 and
 D6. Rows F13 to F17 come from the planning rounds of the branch `contracts`, and row
-F18 from the planning of the branch `runner`.
+F18 from the planning of the branch `runner`. Row F19 comes from the review of that
+branch.
 
 | # | Date | Finding | Evidence | Affects | Action and state |
 |---|---|---|---|---|---|
@@ -44,6 +45,7 @@ F18 from the planning of the branch `runner`.
 | F16 | 2026-12-01 | From about 12 dimensions the nearest neighbor of a point lies at 30% to 60% of the distance between random points, on simulations at the repository's data shape. The submission's runs on the 18-dimensional data passed `r_max_init=6.0` on the command line (Joon's lab note, 2026-12-01); no configuration file records it. | the planning session's simulations (plan, section 8); not rerun on this branch | whether an annulus exists in high dimension; finding F1 | open; stage 1 of the experiments checks the stored 18-dimensional data |
 | F17 | 2026-12-01 | On Lorenz63 at a step of 0.01 and a true noise level of 0.01, the second-order noise estimate reads 0.0105 and the third-order estimate 0.0098; the inner radius is 8 times the second-order estimate. | the fixture of `tests/test_neighbor_selection.py`, unit 4 of round 1 of `contracts` | the inner radius of every neighbor table | open; the second-order estimate is kept (plan of round 2, decision 10.19) |
 | F18 | 2026-12-02 | The old training step closed over the loader, whose trajectories and eligibility array were NumPy fields, so the dataset and the neighbor table were constants inside the compiled program. | `src/neighborwatch/training/vanilla.py:66-70` and `src/neighborwatch/data/loaders.py:240-247` at `787ef77` | the compile time and the memory of every run of the old trainer; no reported number | closed by unit 4 of `runner`: `SegmentData` is an argument of the jitted draw and of the step ([ADR-0006](decisions/0006-trainer-run-experiment.md)) |
+| F19 | 2026-12-03 | The efficient loss of the submission counted a center without enough eligible neighbors once for itself and once for each of its neighbor slots, which the batch fills with copies of the center. How often a center is not valid on the stored data has not been measured. [unconfirmed] | `EfficientNeighborhoodMSELoss` in `packages/dynamics_discovery/src/dynamics_discovery/neighborhood/neighborhood.py:481-488` at the tag `iclr2027-submission`, which averages over every center and every neighbor without the mask; `Batch.valid` in `src/neighborwatch/data/loaders.py` | the trajectory loss of every run of the efficient method in the submission | open for the paper; since Round 2 of `runner` the term leaves those neighbors out (ADR-0005). The run of row V1 of the verification document can count the invalid centers |
 
 2026-11-30, `prune-and-fold`: the evidence of F5 to F10 names paths and lines of `3b12b0d`. After the deletions and the fold the same lines are: F5 `src/neighborwatch/metrics/measure_distances.py:55`; F6 `scripts/training/train_baselines.py:28-30`; F7 `scripts/training/configs/method/efficient_neighborhood.yaml:25`, `scripts/training/train_baselines.py:32-34` and `src/neighborwatch/neighborhood/neighborhood.py:150`; F8 `src/neighborwatch/neighborhood/neighborhood.py:140-148`; F9 `src/neighborwatch/neighborhood/neighborhood.py:431-438`; F10 `src/neighborwatch/neighborhood/neighborhood.py:101-104`.
 

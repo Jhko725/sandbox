@@ -19,6 +19,7 @@ uninterrupted run ends. The efficient method solves as many trajectories per ste
 vanilla.
 """
 
+import inspect
 import math
 import sys
 from copy import replace
@@ -199,6 +200,15 @@ def test_restore_raises_without_a_checkpoint(tmp_path):
     run = Run.from_config(_CONFIG, tmp_path, _METADATA)
     with pytest.raises(FileNotFoundError):
         run.restore(_state(0))
+
+
+def test_restore_raises_on_a_step_name_other_than_best(tmp_path):
+    """`restore` raises `ValueError` for the step ``"worst"``. The call goes to the
+    function under the runtime type check of the tests, which rejects the string
+    before `restore` runs; a caller outside the tests has no such check."""
+    run = Run.from_config(_CONFIG, tmp_path, _METADATA)
+    with pytest.raises(ValueError, match="'worst'"):
+        inspect.unwrap(Run.restore)(run, _state(0), "worst")
 
 
 def test_open_raises_without_a_run(tmp_path):
