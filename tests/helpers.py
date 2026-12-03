@@ -1,7 +1,8 @@
 # From UniversalForceReconstruction tests/helpers.py at b80a341.
 """Shared test helpers: the named tolerances ``TOL``, solver settings ``SOLVER``, the
-linear field and the linear neural ODE that several test files build, the clean
-Lorenz63 data of the tests, and the training view of a dataset."""
+linear field and the linear neural ODE that several test files build, the model of a
+given field, the clean Lorenz63 data of the tests, and the training view of a
+dataset."""
 
 from typing import cast
 
@@ -17,7 +18,7 @@ from neighborwatch.continuous import (
 )
 from neighborwatch.data.dataset import generate_ode_dataset, TimeSeriesDataset
 from neighborwatch.data.view import DatasetView
-from neighborwatch.models import NeuralODE
+from neighborwatch.models import AbstractVectorFieldModel, NeuralODE
 
 
 # Tolerances (float64 throughout). Every tolerance in the suite is an entry here, used
@@ -72,6 +73,21 @@ TOL: dict[str, float] = {
     # Relative, in the units of the state: the prediction of a model restored from its
     # checkpoint against that of the model in memory, equal up to float64 rounding.
     "restored_prediction": 1e-12,
+    # Relative, in the units of the Jacobian or of the vector field: a model that wraps
+    # the true system against the true system, equal up to float64 rounding. The bound
+    # of the Jacobian is also that of the standardized Jacobian against the
+    # unstandardized one of tests/oracles.py, conjugated by the scale.
+    "true_system_metric": 1e-10,
+    # Relative, in the units of a flow-map Jacobian: a model that wraps the true system
+    # solved at SOLVER["tight_bounded"] against it solved at SOLVER["bounded"].
+    "true_system_flow_map": 1e-6,
+    # Absolute, in the units of a cosine (dimensionless): the forecast of the true
+    # system at SOLVER["tight_bounded"] against data solved at SOLVER["data"].
+    "true_system_cosine": 1e-10,
+    # Absolute, in the units of a relative error (dimensionless): the relative errors of
+    # two linear fields, and of their flows over one step at SOLVER["tight_bounded"],
+    # against the closed forms written with SciPy's `expm`.
+    "linear_metric": 1e-8,
 }
 
 # Solver settings of the tests, each with what it is for.
@@ -86,6 +102,9 @@ SOLVER: dict[str, SolverConfig] = {
     "data": SolverConfig(rtol=1e-8, atol=1e-10, max_steps=None),
     # As "bounded", but a failed solve returns non-finite states instead of raising.
     "bounded_no_throw": SolverConfig(rtol=1e-8, atol=1e-8, max_steps=4096, throw=False),
+    # As "tight", with the bound on the steps that reverse-mode differentiation of a
+    # solve needs, for the forecasts and the steps of the data of the tests.
+    "tight_bounded": SolverConfig(rtol=1e-12, atol=1e-12, max_steps=16384),
 }
 
 
@@ -98,6 +117,32 @@ class LinearField(AbstractVectorField):
     def vector_field(self, u: Float[Array, " dim"]) -> Float[Array, " dim"]:
         """The product `A u`."""
         return self.matrix @ u
+
+
+class FieldModel(AbstractVectorFieldModel, strict=True):
+    """A model whose dynamics are a given vector field, so that a true system can be
+    evaluated as a model.
+
+    **Fields:**
+
+    - `field`: the vector field.
+    - `solver`: the settings of every solve of the field.
+    - `dim`: the `dim` of `field`.
+    """
+
+    field: AbstractVectorField
+    solver: SolverConfig = eqx.field(static=True)
+    dim: int = eqx.field(static=True)
+
+    def vector_field(self, u: Float[Array, " dim"]) -> Float[Array, " dim"]:
+        """The time derivative of `field` at the state `u`."""
+        return self.field.vector_field(u)
+
+
+def field_model(field: AbstractVectorField, solver: SolverConfig) -> FieldModel:
+    """The `FieldModel` of `field`, with the dimension of `field`."""
+    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
+    return cast(FieldModel, FieldModel(field=field, solver=solver, dim=field.dim))
 
 
 def linear_ode(weight: Float[Array, "dim dim"], solver: SolverConfig) -> NeuralODE:

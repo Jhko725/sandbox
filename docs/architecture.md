@@ -35,7 +35,7 @@ The branch `runner` added the trainer, the run directory and the experiment laye
 
 The directories that hold modules are `continuous/`, `analysis/`, `metrics/`,
 `transforms/`, `data/`, `models/`, `neighborhood/`, `losses/`, `training/`,
-`experiment/`, `utils/`, `plotting/`, `plotting/plots/` and `plotting/styles/`.
+`evaluation/`, `experiment/`, `utils/`, `plotting/`, `plotting/plots/` and `plotting/styles/`.
 
 ```text
 src/neighborwatch/
@@ -69,6 +69,10 @@ src/neighborwatch/
 ├── training/         trainer (Trainer, TrainerState) · schedules (Constant) ·
 │                     loggers · checkpoint (OrbaxCheckpointer) · evaluation
 │                     (Evaluator)
+├── evaluation/       metric (AbstractMetric, evaluate_model) · reference
+│                     (EvaluationReference) · rollouts (Rollouts, forecast) · pointwise
+│                     (valid prediction time, cosine similarity, Jacobian, vector-field
+│                     and flow-map Jacobian errors)
 ├── experiment/       run (Run) · experiment (Experiment, load_run, load_model) ·
 │                     provenance (run_metadata, git_state) · instantiate
 │                     (instantiate) · logging (build_logger) · seeds (RunKeys)
