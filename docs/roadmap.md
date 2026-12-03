@@ -117,18 +117,20 @@ which are Joon's decisions on the method core (rule R1).
 ## Branch 5: `evaluation`
 
 The branch replaces the analysis scripts by one evaluation script, and holds the exit
-check of the refactor. Its handoff is written after `runner` has merged.
+check of the refactor. Its handoff is written after `runner` has merged. Steps 1 to 3
+are the first implementation. Joon set the order of steps 4 and 5 on 2026-12-03: the
+first runs on the regenerated data come before the exit check, which trains on those
+data.
 
 | Step | Item | Settles |
 |---|---|---|
 | 1 | The metric contract and `scripts/evaluate.py` | a metric declares what it needs from a model; five metrics computed in the training coordinates, stored with their detail as netCDF in the run directory |
 | 2 | `scripts/collect.py` | one table over runs and seeds |
 | 3 | Delete `scripts/analysis_lyapunov.py`, `scripts/analysis_sinkhorn.py`, `io.py` and `TimeSeriesDataset.downsample` | one way to read a run |
-| 4 | Exit check | Vanilla, DySLIM and the Neighborhood method on Lorenz63 at 10% noise and three seeds, read against the submission's claims, the Jacobian error first; the annulus against the nearest-neighbor table |
+| 4 | Row V1 of [`verification.md`](verification.md) | Joon regenerates the stored data and runs 100 steps of each method on them |
+| 5 | Exit check | Vanilla, DySLIM and the Neighborhood method on Lorenz63 at 10% noise and three seeds, read against the submission's claims, the Jacobian error first; the annulus against the nearest-neighbor table |
 
-After the branch lands, Joon regenerates the stored data and runs 100 steps of each
-method on them (row V1 of [`verification.md`](verification.md)). Joon moved the run
-there from the end of the branch `runner` on 2026-12-03.
+Joon moved row V1 here from the end of the branch `runner` on 2026-12-03.
 
 ## Branch 6: `baselines`
 
@@ -280,3 +282,4 @@ ICML, Joon also decides here whether WP-NODE is ported as a further baseline.
 | 2026-12-03 | `runner` | Round 2: the documents of the round, with ADR-0004 to ADR-0006 amended and finding F19 | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
 | 2026-12-03 | `runner` | Round 2: `ty` as the hook `types` at the locked version 1.0.0, with CI running the newest once more | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
 | 2026-12-03 | `runner` | Round 3: row V1 of the verification document moved to after the branch `evaluation` | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
+| 2026-12-03 | `runner` | Round 3: row V1 placed in the branch `evaluation` as step 4, after its first implementation and before its exit check | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
