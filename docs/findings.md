@@ -8,6 +8,7 @@ sources:
   - "plans/2026-12-01-contracts.md, section 8, rows F13 to F16"
   - "plans/2026-12-01-contracts-round-2.md, item 0.4, rows F11, F12 and F17"
   - "plans/2026-12-02-runner.md, section 8, row F18"
+  - "plans/2026-12-03-evaluation.md, item 0.4, rows F20 to F22"
 ---
 
 # Findings
@@ -23,7 +24,7 @@ the reviews of the submission; they were added on 2026-12-01, and
 [`papers/watch-your-neighbors.md`](papers/watch-your-neighbors.md) holds them as D5 and
 D6. Rows F13 to F17 come from the planning rounds of the branch `contracts`, and row
 F18 from the planning of the branch `runner`. Row F19 comes from the review of that
-branch.
+branch. Rows F20 to F22 come from the planning of the branch `evaluation`.
 
 | # | Date | Finding | Evidence | Affects | Action and state |
 |---|---|---|---|---|---|
@@ -46,6 +47,9 @@ branch.
 | F17 | 2026-12-01 | On Lorenz63 at a step of 0.01 and a true noise level of 0.01, the second-order noise estimate reads 0.0105 and the third-order estimate 0.0098; the inner radius is 8 times the second-order estimate. | the fixture of `tests/test_neighbor_selection.py`, unit 4 of round 1 of `contracts` | the inner radius of every neighbor table | open; the second-order estimate is kept (plan of round 2, decision 10.19) |
 | F18 | 2026-12-02 | The old training step closed over the loader, whose trajectories and eligibility array were NumPy fields, so the dataset and the neighbor table were constants inside the compiled program. | `src/neighborwatch/training/vanilla.py:66-70` and `src/neighborwatch/data/loaders.py:240-247` at `787ef77` | the compile time and the memory of every run of the old trainer; no reported number | closed by unit 4 of `runner`: `SegmentData` is an argument of the jitted draw and of the step ([ADR-0006](decisions/0006-trainer-run-experiment.md)) |
 | F19 | 2026-12-03 | The efficient loss of the submission counted a center without enough eligible neighbors once for itself and once for each of its neighbor slots, which the batch fills with copies of the center. How often a center is not valid on the stored data has not been measured. | `EfficientNeighborhoodMSELoss` in `packages/dynamics_discovery/src/dynamics_discovery/neighborhood/neighborhood.py:481-488` at the tag `iclr2027-submission`, which averages over every center and every neighbor without the mask; `Batch.valid` in `src/neighborwatch/data/loaders.py` | the trajectory loss of every run of the efficient method in the submission | open for the paper; since Round 2 of `runner` the term leaves those neighbors out (ADR-0005). The run of row V1 of the verification document can count the invalid centers |
+| F20 | 2026-12-03 | `valid_prediction_time` thresholds the error averaged over trajectories at 0.2, and returns the first time when no time crosses the threshold. The paper defines one time per trajectory at a threshold of 0.3, averaged over trajectories and given in Lyapunov times. [unconfirmed] | `src/neighborwatch/metrics/pointwise.py:57-64`; nothing in `src`, `scripts` or `tests` calls the function, and the notebook `notebooks/evaluation/valid_prediction_time.ipynb` holds a copy | every reported valid prediction time | open; item 3.5 of the plan of `evaluation` replaces the function |
+| F21 | 2026-12-03 | `power_spectrum1d` subtracts `mean / std` from the signal and so does not standardize it. The stored period of every data file is estimated through this function. [unconfirmed] | `src/neighborwatch/metrics/statistical.py:36`; `src/neighborwatch/analysis/characteristic_time.py:22` | the period stored in every data file, and the spectral Hellinger distance | open; item 2.5 of the plan of `evaluation` corrects the line before Joon regenerates the data |
+| F22 | 2026-12-03 | The analysis scripts started the model at noisy test states and compared its states with noisy targets. The paper's appendix says that every metric uses the clean test set. [unconfirmed] | `scripts/analysis_sinkhorn.py:52`; `scripts/analysis_lyapunov.py:42` | every number that the analysis scripts produced | open; `evaluate_run` of the branch `evaluation` uses the clean test view (plan, decision 10.2) |
 
 2026-11-30, `prune-and-fold`: the evidence of F5 to F10 names paths and lines of `3b12b0d`. After the deletions and the fold the same lines are: F5 `src/neighborwatch/metrics/measure_distances.py:55`; F6 `scripts/training/train_baselines.py:28-30`; F7 `scripts/training/configs/method/efficient_neighborhood.yaml:25`, `scripts/training/train_baselines.py:32-34` and `src/neighborwatch/neighborhood/neighborhood.py:150`; F8 `src/neighborwatch/neighborhood/neighborhood.py:140-148`; F9 `src/neighborwatch/neighborhood/neighborhood.py:431-438`; F10 `src/neighborwatch/neighborhood/neighborhood.py:101-104`.
 

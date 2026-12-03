@@ -9,6 +9,7 @@ sources:
   - "Project document claude/roadmap-and-glossary-contracts-2026-11-30.md, third revision"
   - "plans/2026-12-01-contracts-round-2.md"
   - "plans/2026-12-02-runner.md"
+  - "plans/2026-12-03-evaluation.md"
 ---
 
 # Roadmap
@@ -94,7 +95,7 @@ Round 3 applies Joon's review of round 2 (`79f5d0e`). Joon settled its design in
 session of 2026-12-02, so it has no plan document: its decisions are in the *Design* of
 the [change document](changes/2026-12-01-contracts.md), and its items are in *Done*.
 
-## Branch 4: `runner` (current)
+## Branch 4: `runner` (merged on 2026-12-03)
 
 The branch ports the trainer, the run object and the experiment layer of
 `deep_isochron` (its ADR-0009 and ADR-0011), with a loader that hands batches to the
@@ -114,21 +115,33 @@ which are Joon's decisions on the method core (rule R1).
 | 6 | `Run`, `Experiment`, the run seed, the configuration tree and `scripts/train.py` |
 | 7 | Write the documents of the branch, then stop for Joon's review |
 
-## Branch 5: `evaluation`
+## Branch 5: `evaluation` (current)
 
-The branch replaces the analysis scripts by one evaluation script, and holds the exit
-check of the refactor. Its handoff is written after `runner` has merged. Steps 1 to 3
-are the first implementation. Joon set the order of steps 4 and 5 on 2026-12-03: the
-first runs on the regenerated data come before the exit check, which trains on those
-data.
+The branch replaces the analysis scripts by one evaluation of a run, records what a
+run costs, and holds the exit check of the refactor. Its first implementation is
+planned in [`plans/2026-12-03-evaluation.md`](plans/2026-12-03-evaluation.md). Joon set
+the order of the last two steps on 2026-12-03: the first runs on the regenerated data
+come before the exit check, which trains on those data.
+
+| Unit | Item |
+|---|---|
+| 0 | Commit the plan and this roadmap; mark `runner` merged; add findings F20 to F22 |
+| 1 | The cost of a run: times and peak memory in the log and in the metadata |
+| 2 | The data file records how its Lyapunov spectrum was computed; `power_spectrum1d` corrected |
+| 3 | The metric contract, the reference, the rollouts, and five metrics without a long run |
+| 4 | The KL divergence, from a design document to code |
+| 5 | The four distribution metrics on one long run, and the Lyapunov error |
+| 6 | `evaluate_run`, the file `evaluation.nc`, `configs/evaluate.yaml` and `scripts/evaluate.py` |
+| 7 | `collect_runs` and `scripts/collect.py`: one table over runs and one over seeds |
+| 8 | Delete the analysis scripts, `io.py` and `TimeSeriesDataset.downsample` |
+| 9 | Write the documents of the branch, then stop for Joon's review |
+
+After Joon's review, two steps of his own close the branch.
 
 | Step | Item | Settles |
 |---|---|---|
-| 1 | The metric contract and `scripts/evaluate.py` | a metric declares what it needs from a model; five metrics computed in the training coordinates, stored with their detail as netCDF in the run directory |
-| 2 | `scripts/collect.py` | one table over runs and seeds |
-| 3 | Delete `scripts/analysis_lyapunov.py`, `scripts/analysis_sinkhorn.py`, `io.py` and `TimeSeriesDataset.downsample` | one way to read a run |
-| 4 | Row V1 of [`verification.md`](verification.md) | Joon regenerates the stored data and runs 100 steps of each method on them |
-| 5 | Exit check | Vanilla, DySLIM and the Neighborhood method on Lorenz63 at 10% noise and three seeds, read against the submission's claims, the Jacobian error first; the annulus against the nearest-neighbor table |
+| 1 | Row V1 of [`verification.md`](verification.md) | Joon regenerates the stored data and runs 100 steps of each method on them |
+| 2 | Exit check | Vanilla, DySLIM and the Neighborhood method on Lorenz63 at 10% noise and three seeds, read against the submission's claims, the Jacobian error first; the annulus against the nearest-neighbor table; the long-run settings and the cost of each metric |
 
 Joon moved row V1 here from the end of the branch `runner` on 2026-12-03.
 
@@ -194,6 +207,7 @@ continue as planned or to change the strategy.
 | Map where the method works: Lorenz96 at 6, 12, 18 and 40 dimensions, at several dataset sizes, with full-state and with patch neighbors | the final models and the high-dimensional round |
 | Train on one spatially extended system | the map, and only if it shows the method working beyond 18 dimensions |
 | Repeat the comparison with teacher forcing for every method | the forcing test, and only if it shows that forcing decides JacobianODE's result |
+| Measure the time, the peak memory and the FLOPs of one training step per method on a fixed batch, one process per method | the final models |
 
 ### Stage 4: applications
 
