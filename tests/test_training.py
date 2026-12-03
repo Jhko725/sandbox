@@ -5,19 +5,21 @@ evaluator.
 The trainer: a linear neural ODE fitted to exact solutions of a linear system converging
 with every step logged, two runs giving the same state, a leaf outside `is_trainable`
 staying fixed, the loop stopping when the batches end and evaluating every `eval_every`
-steps, `num_steps` as the final step of a resumed state, a non-finite validation metric
-stopping the run before that state is checkpointed, the final step checkpointed whatever
-the save policy, and a schedule with other names than the loss refused. The loggers:
-`DelayedLogger` forwarding one call late and flushing on ``close``, and `PrintLogger`
-thinning and formatting. The checkpointer: an Orbax round trip of a small state with the
-best and the latest step kept, `best_step` reading the best step from the stored
-metrics, and a missing metric raising `KeyError`. The schedule: `Constant` returning its
-mapping at every step with no state. The evaluator: the trajectory loss of a zero vector
-field as zero on constant data and as the mean of the squared offset on offset data, the
-same trajectory loss for a loss whose own trajectory term counts the neighbors, a term
-on the centers weighted by all centers of each batch whatever their validity, the
-neighborhood term weighted by the valid centers, and a term that averaged over nothing
-refused.
+steps, the cost of a call logged at its first step and at each evaluation and kept from
+the checkpointer, `num_steps` as the final step of a resumed state, a non-finite
+validation metric stopping the run before that state is checkpointed, the final step
+checkpointed whatever the save policy, and a schedule with other names than the loss
+refused. The loggers: `DelayedLogger` forwarding one call late and flushing on
+``close``, and `PrintLogger` thinning and formatting. The checkpointer: an Orbax round
+trip of a small state with the best and the latest step kept, `best_step` reading the
+best step from the stored metrics, and a missing metric raising `KeyError`. The
+schedule: `Constant` returning its mapping at every step with no state. The evaluator:
+the trajectory loss of a zero vector field as zero on constant data and as the mean of
+the squared offset on offset data, the same trajectory loss for a loss whose own
+trajectory term counts the neighbors, a term on the centers weighted by all centers of
+each batch whatever their validity, the neighborhood term weighted by the valid centers,
+and a term that averaged over nothing refused. The peak device memory: ``None`` or a
+positive number of bytes.
 """
 
 import io
@@ -39,6 +41,7 @@ from neighborwatch.data.loaders import Batch
 from neighborwatch.losses import Loss, MMDDiscrepancy, NeighborhoodTerm, TrajectoryTerm
 from neighborwatch.models import NeuralODE
 from neighborwatch.training.checkpoint import Checkpointer, OrbaxCheckpointer
+from neighborwatch.training.cost import peak_memory_bytes
 from neighborwatch.training.evaluation import Evaluator
 from neighborwatch.training.loggers import DelayedLogger, ListLogger, PrintLogger
 from neighborwatch.training.schedules import Constant
@@ -134,10 +137,12 @@ def zero_model() -> NeuralODE:
 
 
 class RecordingCheckpointer(Checkpointer):
-    """A checkpointer that writes nothing and records every step it is offered."""
+    """A checkpointer that writes nothing and records every step it is offered, and
+    the names of the metrics that came with it."""
 
     def __init__(self) -> None:
         self.saved: list[int] = []
+        self.metric_names: list[set[str]] = []
 
     def save(
         self,
@@ -147,8 +152,9 @@ class RecordingCheckpointer(Checkpointer):
         *,
         force: bool = False,
     ) -> bool:
-        """Record `step`, and report it as written."""
+        """Record `step` and the names of `metrics`, and report it as written."""
         self.saved.append(step)
+        self.metric_names.append(set(metrics))
         return True
 
 
@@ -316,6 +322,54 @@ def test_loop_stops_when_the_batches_end_and_evaluates_on_schedule():
         step for step, metrics in logger.records if "val/trajectory_loss" in metrics
     ]
     assert steps == [3, 6, 7]
+
+
+def test_the_cost_of_a_call_is_logged_at_the_first_step_and_each_evaluation():
+    """A run of 7 steps evaluated every 3 logs ``time/first_step_seconds`` at step 1
+    only, and the training and evaluation times at steps 3, 6 and 7, each
+    nonnegative and the training time nondecreasing; the peak memory is logged when
+    the device reports it; and the checkpointer receives the validation metrics
+    alone."""
+    logger = ListLogger()
+    checkpointer = RecordingCheckpointer()
+    Trainer(optax.adam(0.05), trajectory_loss()).train(
+        zero_model(),
+        linear_system_batches(7, seed=2),
+        num_steps=7,
+        logger=logger,
+        checkpointer=checkpointer,
+        evaluate=lambda model: {"val/trajectory_loss": 0.5},
+        eval_every=3,
+    )
+    first = [
+        (step, metrics["time/first_step_seconds"])
+        for step, metrics in logger.records
+        if "time/first_step_seconds" in metrics
+    ]
+    assert [step for step, _ in first] == [1]
+    assert first[0][1] >= 0.0
+    costs = {
+        step: metrics
+        for step, metrics in logger.records
+        if "time/train_seconds" in metrics
+    }
+    assert sorted(costs) == [3, 6, 7]
+    train_seconds = [costs[step]["time/train_seconds"] for step in sorted(costs)]
+    assert all(seconds >= 0.0 for seconds in train_seconds)
+    assert train_seconds == sorted(train_seconds)
+    assert all(cost["time/eval_seconds"] >= 0.0 for cost in costs.values())
+    peak_reported = peak_memory_bytes() is not None
+    assert all(
+        ("memory/peak_bytes" in cost) == peak_reported for cost in costs.values()
+    )
+    assert checkpointer.saved == [3, 6, 7]
+    assert checkpointer.metric_names == [{"val/trajectory_loss"}] * 3
+
+
+def test_peak_memory_is_none_or_a_positive_number_of_bytes():
+    """`peak_memory_bytes` returns ``None``, as on the CPU, or a positive integer."""
+    peak = peak_memory_bytes()
+    assert peak is None or (isinstance(peak, int) and peak > 0)
 
 
 def test_num_steps_is_the_final_step_of_a_resumed_state():

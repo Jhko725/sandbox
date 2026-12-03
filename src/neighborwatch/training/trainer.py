@@ -7,12 +7,15 @@ optimizer state and the schedule state, and is what a checkpoint saves. `train_s
 a pure jitted function of ``(state, batch)``, and `train` is the loop: for each step, a
 batch from the iterable, one `train_step`, the metrics to the logger, and every
 `eval_every` steps an evaluation whose metrics are logged and handed to the
-checkpointer.
+checkpointer, followed by the cost of the call so far.
 
 No step draws a random number, so the state carries no key: the caller draws the batch
 of each step outside the step, and a resumed run continues from ``state.step`` alone.
 The loop never reads a device value itself: the logger decides when to sync
-(`DelayedLogger`), and evaluation syncs only every `eval_every` steps. The logger, the
+(`DelayedLogger`), and evaluation syncs only every `eval_every` steps. The loop waits
+for the device twice more, at points where the wait costs nothing that the clock needs:
+once after the first step of a call, whose time holds the compilation, and at each
+evaluation, before the clock of the evaluation starts. The logger, the
 checkpointer and the evaluation function are passed in: the defaults log and write
 nothing, and the caller wires wandb, Orbax and the run directory.
 """
@@ -20,9 +23,11 @@ nothing, and the caller wires wandb, Orbax and the run directory.
 from __future__ import annotations
 
 import math
+import time
 import warnings
 from collections.abc import Callable, Iterable, Mapping
 from copy import replace
+from dataclasses import dataclass
 from functools import cached_property
 from typing import Any, cast, Generic, TypeVar
 
@@ -37,6 +42,7 @@ from neighborwatch.losses import Loss
 from neighborwatch.models import AbstractDynamicsModel
 
 from .checkpoint import Checkpointer, NullCheckpointer
+from .cost import peak_memory_bytes
 from .loggers import Logger, NullLogger
 from .schedules import AbstractLossSchedule, Constant
 
@@ -227,13 +233,22 @@ class Trainer(Generic[M]):
             resume from.
         - `train_loader`: the batches, one per step.
         - `num_steps`: the step at which the run ends.
-        - `logger`: the logger; by default one that logs nothing.
+        - `logger`: the logger; by default one that logs nothing. It receives the
+            metrics of every step, those of the call's first step with
+            ``time/first_step_seconds``, the seconds from the start of the call to
+            that step's metrics, which hold the compilation.
         - `checkpointer`: the checkpointer; by default one that writes nothing.
         - `evaluate`: ``model -> validation metrics``. They are logged under their own
             names and passed to ``checkpointer.save`` every `eval_every` steps. The
             final step is evaluated and checkpointed whatever the save policy;
             without `evaluate` it is checkpointed with no metrics, and there are no
             other checkpoints.
+            After the evaluation and its checkpoint, the cost of the call so far is
+            logged at the same step: ``time/train_seconds``, the time spent in
+            training steps; ``time/eval_seconds``, the time spent in evaluations and
+            their checkpoints; and ``memory/peak_bytes`` (`peak_memory_bytes`) unless
+            the device reports no memory statistics. The times are not passed to the
+            checkpointer.
         - `eval_every`: the evaluation interval in steps.
         - `stop_on_nonfinite`: whether a non-finite validation metric stops the run
             with `FloatingPointError` before that state is checkpointed, so that the
@@ -260,6 +275,8 @@ class Trainer(Generic[M]):
         # A resumed state was restored from a checkpoint of its own step.
         saved_step = step if resumed else -1
         batches = iter(train_loader)
+        first_step = step + 1
+        clock = _Clock(start=time.perf_counter())
         with logger, checkpointer:
             while step < num_steps:
                 batch = next(batches, None)
@@ -271,7 +288,12 @@ class Trainer(Generic[M]):
                     break
                 state, metrics = self.train_step(state, batch)
                 step += 1
-                logger.log(metrics, step)
+                if step == first_step:
+                    jax.block_until_ready(metrics)
+                    first = {"time/first_step_seconds": clock.elapsed()}
+                    logger.log({**metrics, **first}, step)
+                else:
+                    logger.log(metrics, step)
                 if (
                     evaluate is not None
                     and step % eval_every == 0
@@ -281,6 +303,7 @@ class Trainer(Generic[M]):
                         evaluate,
                         logger,
                         checkpointer,
+                        clock,
                         saved_step,
                         stop_on_nonfinite=stop_on_nonfinite,
                         force=False,
@@ -296,11 +319,44 @@ class Trainer(Generic[M]):
                     evaluate,
                     logger,
                     checkpointer,
+                    clock,
                     saved_step,
                     stop_on_nonfinite=stop_on_nonfinite,
                     force=True,
                 )
         return state
+
+
+@dataclass
+class _Clock:
+    """The time of one `Trainer.train` call, which the loop advances: a stateful
+    service, not a result.
+
+    **Attributes:**
+
+    - `start`: the `time.perf_counter` reading at the start of the call.
+    - `eval_seconds`: the time spent so far in evaluations and their checkpoints.
+    """
+
+    start: float
+    eval_seconds: float = 0.0
+
+    def elapsed(self) -> float:
+        """The seconds since `start`."""
+        return time.perf_counter() - self.start
+
+    def cost(self) -> dict[str, float | int]:
+        """The cost of the call so far: ``time/train_seconds``, the elapsed time
+        less the evaluations; ``time/eval_seconds``; and ``memory/peak_bytes`` when
+        the device reports it."""
+        cost: dict[str, float | int] = {
+            "time/train_seconds": self.elapsed() - self.eval_seconds,
+            "time/eval_seconds": self.eval_seconds,
+        }
+        peak = peak_memory_bytes()
+        if peak is not None:
+            cost["memory/peak_bytes"] = peak
+        return cost
 
 
 def _evaluate_and_save(
@@ -309,6 +365,7 @@ def _evaluate_and_save(
     evaluate: Callable[[Any], Mapping[str, Any]] | None,
     log: Logger,
     ckpt: Checkpointer,
+    clock: _Clock,
     saved_step: int,
     *,
     stop_on_nonfinite: bool,
@@ -316,6 +373,11 @@ def _evaluate_and_save(
 ) -> bool:
     """Evaluate the model of `state`, log the metrics at `step`, and offer the state to
     the checkpointer; without `evaluate`, offer the state with no metrics.
+
+    With `evaluate`, the time of the evaluation and of the checkpoint is added to
+    `clock`, and the cost of the call so far (`_Clock.cost`) is logged at `step`
+    after the checkpoint. The clock starts once the steps queued so far have finished,
+    so that their time counts as training time.
 
     **Returns:**
 
@@ -328,6 +390,8 @@ def _evaluate_and_save(
     checkpointed step."""
     if evaluate is None:
         return ckpt.save(step, state, {}, force=force)
+    jax.block_until_ready(state)
+    began = time.perf_counter()
     metrics = {name: float(value) for name, value in evaluate(state.model).items()}
     log.log(metrics, step)
     nonfinite = sorted(
@@ -338,4 +402,7 @@ def _evaluate_and_save(
             f"Non-finite validation metrics at step {step}: {nonfinite}; the state was "
             f"not checkpointed (last checkpoint: step {saved_step})."
         )
-    return ckpt.save(step, state, metrics, force=force)
+    saved = ckpt.save(step, state, metrics, force=force)
+    clock.eval_seconds += time.perf_counter() - began
+    log.log(clock.cost(), step)
+    return saved

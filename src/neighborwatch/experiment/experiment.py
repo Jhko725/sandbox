@@ -7,17 +7,20 @@
 objects (decision 10.12 of the plan of `runner`): the data, the keys of the run seed,
 the model, the neighbor tables, the trainer, the state and the batches. Besides it,
 only ``build_logger`` under ``src`` reads a Hydra object. ``Experiment.train`` runs the
-steps that remain. ``load_run`` and ``load_model`` rebuild a state from the stored
+steps that remain and records their cost in the run's metadata (decision 10.15 of the
+plan of `evaluation`). ``load_run`` and ``load_model`` rebuild a state from the stored
 configuration alone, without the data files, and restore a checkpoint into it.
 """
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast, Literal
 
+import jax
 from omegaconf import DictConfig, OmegaConf
 
 from ..data.dataset import TimeSeriesDataset
@@ -27,6 +30,7 @@ from ..models import AbstractDynamicsModel
 from ..neighborhood.selection import load_or_build_table, validation_table
 from ..neighborhood.table import NeighborTable
 from ..training.checkpoint import Checkpointer
+from ..training.cost import peak_memory_bytes
 from ..training.evaluation import Evaluator
 from ..training.loggers import Logger
 from ..training.trainer import Trainer, TrainerState
@@ -57,6 +61,11 @@ class Experiment:
     - `state`: the state at step 0, or the restored state of a resumed run.
     - `batches`: the training batches from the step of `state` on.
     - `evaluator`: the validation metrics on the fixed validation batches.
+    - `table_seconds`: the seconds that `from_config` spent on the two neighbor
+        tables, or ``None`` for a method without them.
+    - `peak_bytes_after_tables`: the peak device memory (`peak_memory_bytes`) where
+        `from_config` has built the neighbor tables, or would have; ``None`` on a
+        device without memory statistics.
     """
 
     run: Run
@@ -64,6 +73,8 @@ class Experiment:
     state: TrainerState
     batches: Iterator[Batch]
     evaluator: Evaluator
+    table_seconds: float | None
+    peak_bytes_after_tables: int | None
 
     @classmethod
     def from_config(
@@ -120,10 +131,11 @@ class Experiment:
         )
         keys = RunKeys.from_seed(cfg.seed)
         model = instantiate(cfg.model, key=keys.model)
-        train_table = validation_table_ = table_cache_key = None
+        train_table = validation_table_ = table_cache_key = table_seconds = None
         selection = cfg.method.get("selection")
         if selection is not None:
             settings = instantiate(selection)
+            table_start = time.perf_counter()
             train_table = load_or_build_table(
                 train_view.noisy,
                 train_view,
@@ -134,7 +146,10 @@ class Experiment:
             validation_table_ = validation_table(
                 validation_view.noisy, train_table, settings, key=keys.validation_table
             )
+            jax.block_until_ready((train_table, validation_table_))
+            table_seconds = time.perf_counter() - table_start
             table_cache_key = settings.cache_key(train_view, key=keys.table)
+        peak_bytes_after_tables = peak_memory_bytes()
         train_data = _segment_data(cfg, train_view, train_table)
         validation_data = _segment_data(cfg, validation_view, validation_table_)
         trainer = _trainer(cfg)
@@ -154,13 +169,27 @@ class Experiment:
                 keys.validation_draws, cfg.training.validation_batch_size
             ),
         )
-        return cls(run, trainer, state, batches, evaluator)
+        return cls(
+            run,
+            trainer,
+            state,
+            batches,
+            evaluator,
+            table_seconds,
+            peak_bytes_after_tables,
+        )
 
     def train(
         self, logger: Logger | None = None, *, checkpointer: Checkpointer | None = None
     ) -> TrainerState:
         """Train from the step of `state` to ``training.num_steps``, evaluating every
-        ``training.eval_every`` steps.
+        ``training.eval_every`` steps, and record the cost of the call.
+
+        The cost goes to ``run.record_cost`` once the training ends: ``from_step``
+        and ``to_step``, ``train_call_seconds`` (the time of the whole call to
+        ``trainer.train``), `table_seconds`, `peak_bytes_after_tables` and
+        ``peak_bytes_at_end`` (`peak_memory_bytes` after the training); `Run` adds
+        the time ``at``. A call that raises records nothing.
 
         **Arguments:**
 
@@ -180,8 +209,9 @@ class Experiment:
             logger, wandb_run = build_logger(
                 OmegaConf.create(self.run.cfg), self.run.dir
             )
+        start = time.perf_counter()
         try:
-            return self.trainer.train(
+            state = self.trainer.train(
                 self.state,
                 self.batches,
                 num_steps=training["num_steps"],
@@ -192,6 +222,17 @@ class Experiment:
                 evaluate=self.evaluator,
                 eval_every=training["eval_every"],
             )
+            self.run.record_cost(
+                {
+                    "from_step": int(self.state.step),
+                    "to_step": int(state.step),
+                    "train_call_seconds": time.perf_counter() - start,
+                    "table_seconds": self.table_seconds,
+                    "peak_bytes_after_tables": self.peak_bytes_after_tables,
+                    "peak_bytes_at_end": peak_memory_bytes(),
+                }
+            )
+            return state
         finally:
             if wandb_run is not None:
                 wandb_run.finish()

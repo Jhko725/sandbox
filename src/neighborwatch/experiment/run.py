@@ -13,8 +13,9 @@ the best step.
 
 ``Run`` holds the resolved configuration as plain Python, not a Hydra object:
 ``Experiment.from_config`` resolves it before it creates the run. The metadata are the
-caller's, except the times: ``Run`` records when the run started and when it was
-resumed.
+caller's, except the times: ``Run`` records when the run started, when it was
+resumed, and when each entry of the cost record ``costs`` was added
+(``record_cost``).
 """
 
 from __future__ import annotations
@@ -48,6 +49,7 @@ class Run:
     - `metadata`: the metadata, which the experiment layer computes. `from_config`
         adds ``started_at``, the time at which the run was created, and with a resume
         the record ``resumed`` of the configuration changes and the time.
+        `record_cost` appends to the list ``costs``, which a resume keeps.
     """
 
     dir: Path
@@ -87,7 +89,8 @@ class Run:
         ``started_at``, the time in UTC at which the run was first created. With
         `resume`, `cfg` may differ from the stored configuration: the differences and
         the time of the resume go into ``metadata["resumed"]``, with the history of
-        earlier resumes, and ``config.yaml`` is rewritten.
+        earlier resumes, the cost record ``costs`` of the earlier calls is kept, and
+        ``config.yaml`` is rewritten.
 
         **Arguments:**
 
@@ -139,6 +142,7 @@ class Run:
             **metadata,
             "started_at": previous.metadata.get("started_at"),
             "resumed": {**resume, "history": [*earlier, resume]},
+            "costs": previous.metadata.get("costs", []),
         }
         run = cls(previous.dir, dict(cfg), meta)
         run._write()
@@ -162,11 +166,26 @@ class Run:
             metadata = json.loads((d / cls.METADATA_FILE).read_text())
         return cls(d, {str(k): v for k, v in cfg.items()}, metadata)
 
+    def record_cost(self, cost: Mapping[str, Any]) -> None:
+        """Append `cost` to the list ``costs`` of the metadata, with ``at``, the
+        current time in UTC, and rewrite ``metadata.json``.
+
+        **Arguments:**
+
+        - `cost`: the cost of one training call, which `Experiment.train` computes.
+        """
+        self.metadata.setdefault("costs", []).append({"at": _now(), **cost})
+        self._write_metadata()
+
     def _write(self) -> None:
         """Write ``config.yaml`` and ``metadata.json``."""
         (self.dir / self.CONFIG_FILE).write_text(
             OmegaConf.to_yaml(OmegaConf.create(self.cfg))
         )
+        self._write_metadata()
+
+    def _write_metadata(self) -> None:
+        """Write ``metadata.json``."""
         (self.dir / self.METADATA_FILE).write_text(
             json.dumps(self.metadata, indent=2, default=str)
         )

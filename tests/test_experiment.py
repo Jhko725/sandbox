@@ -13,9 +13,9 @@ latest step, at a given step and at the best step.
 Every method file of ``configs/`` composes with every data file. On a Lorenz63 dataset
 of 4 trajectories and 200 points, `Experiment.from_config` refuses a directory that
 holds a run, two seeds give different models and first batches, each method trains for
-4 steps and reopens with `load_model`, and a run resumed at step 2 ends where an
-uninterrupted run ends. The efficient method solves as many trajectories per step as
-vanilla.
+4 steps, records its cost and reopens with `load_model`, and a run resumed at step 2
+ends where an uninterrupted run ends, with a cost entry for each call. The efficient
+method solves as many trajectories per step as vanilla.
 """
 
 import inspect
@@ -322,11 +322,26 @@ def test_two_seeds_give_different_models_and_batches(data_files, tmp_path):
     assert not np.array_equal(next(first.batches).centers, next(second.batches).centers)
 
 
+# The keys of one entry of the cost record ``costs`` (item 1.4 of the plan of
+# `evaluation`).
+_COST_KEYS = {
+    "at",
+    "from_step",
+    "to_step",
+    "train_call_seconds",
+    "table_seconds",
+    "peak_bytes_after_tables",
+    "peak_bytes_at_end",
+}
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("method", _METHODS)
 def test_each_method_trains_and_reopens(method: str, data_files, tmp_path):
     """Four steps log finite losses; the run holds its configuration, the metadata
-    with both view digests, and the best and the latest checkpoint; the best step is
+    with both view digests and one cost entry, whose table time is a positive float
+    for a method with neighbor tables and ``None`` otherwise, and the best and the
+    latest checkpoint; the best step is
     the one of the lowest logged validation trajectory loss; and the reopened final
     model predicts as the model in memory."""
     run_dir = tmp_path / "run"
@@ -351,6 +366,14 @@ def test_each_method_trains_and_reopens(method: str, data_files, tmp_path):
         len(entry["view_digest"]) == 16 for entry in run.metadata["data"].values()
     )
     assert (run.metadata["neighbor_table"] is not None) == (method in _NEIGHBOR_METHODS)
+    (cost,) = run.metadata["costs"]
+    assert set(cost) == _COST_KEYS
+    assert (cost["from_step"], cost["to_step"]) == (0, 4)
+    if method in _NEIGHBOR_METHODS:
+        assert isinstance(cost["table_seconds"], float)
+        assert cost["table_seconds"] > 0.0
+    else:
+        assert cost["table_seconds"] is None
     best = min(validation, key=validation.__getitem__)
     with run.checkpointer() as checkpointer:
         assert set(checkpointer.steps) == {best, 4}
@@ -367,8 +390,8 @@ def test_each_method_trains_and_reopens(method: str, data_files, tmp_path):
 @pytest.mark.slow
 def test_a_resumed_run_ends_where_an_uninterrupted_run_ends(data_files, tmp_path):
     """A run of 2 of 4 steps, resumed with ``num_steps=4``, starts at step 2, records
-    the change, and ends with the model and the optimizer state of an uninterrupted
-    run of 4 steps."""
+    the change and a second cost entry, and ends with the model and the optimizer
+    state of an uninterrupted run of 4 steps."""
     whole = Experiment.from_config(
         _small_config("vanilla", data_files), tmp_path / "whole"
     ).train()
@@ -382,8 +405,11 @@ def test_a_resumed_run_ends_where_an_uninterrupted_run_ends(data_files, tmp_path
     final: TrainerState = resumed.train()
 
     assert int(final.step) == 4
-    record = Run.open(tmp_path / "split").metadata["resumed"]
-    assert record["config_changes"] == {"training.num_steps": [2, 4]}
+    metadata = Run.open(tmp_path / "split").metadata
+    assert metadata["resumed"]["config_changes"] == {"training.num_steps": [2, 4]}
+    steps = [(cost["from_step"], cost["to_step"]) for cost in metadata["costs"]]
+    assert steps == [(0, 2), (2, 4)]
+    assert all(set(cost) == _COST_KEYS for cost in metadata["costs"])
     pairs = zip(
         _array_leaves((final.model, final.opt_state)),
         _array_leaves((whole.model, whole.opt_state)),
