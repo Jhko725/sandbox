@@ -9,7 +9,7 @@ from jaxtyping import Array, Float
 from neighborwatch.data.loaders import Batch, SegmentData
 from neighborwatch.models import AbstractDynamicsModel
 
-from .evolution import required_model_class
+from .evolution import evolution_required_model_type
 from .prediction import rollout
 from .terms import AbstractTerm
 
@@ -67,7 +67,7 @@ class Loss(eqx.Module):
                 f"term needs neighbors; needed: {needed}, given: {given}."
             )
         if evolution is not None:
-            required_model_class(evolution)
+            evolution_required_model_type(evolution)
         if neighbor_rollout_steps is not None and neighbor_rollout_steps < 1:
             raise ValueError(
                 f"neighbor_rollout_steps must be at least 1, got "
@@ -101,14 +101,21 @@ class Loss(eqx.Module):
 
         `ValueError` naming every term whose needs are not met: neighbors that the
         data do not hold, or a neighbor rollout longer than they hold; a model
-        that is not the term's `required_model_type`; or, for a term that needs
-        neighbors, a model that is not the class that the evolution method needs.
+        that is not the term's `required_model_type`; or a model that is not the class
+        that the evolution method needs, reported once for the loss.
         """
         problems = [
             problem
             for name, term in self.terms.items()
             for problem in self._unmet_needs(name, term, model, data)
         ]
+        if self.evolution is not None:
+            required = evolution_required_model_type(self.evolution)
+            if not isinstance(model, required):
+                problems.append(
+                    f"the evolution method {self.evolution!r} needs a model of class "
+                    f"{required.__name__}, got {type(model).__name__}"
+                )
         if problems:
             raise ValueError("; ".join(problems) + ".")
 
@@ -141,14 +148,6 @@ class Loss(eqx.Module):
                 f"term {name!r} needs neighbors over {self.neighbor_rollout_steps} "
                 f"steps, and the data hold {data.neighbor_rollout_steps}"
             )
-        if self.evolution is not None:
-            requirement = required_model_class(self.evolution)
-            if not isinstance(model, requirement):
-                problems.append(
-                    f"term {name!r} needs neighbors evolved by "
-                    f"{self.evolution!r}, which needs a model of class "
-                    f"{requirement.__name__}, got {type(model).__name__}"
-                )
         return problems
 
     def compute_terms(

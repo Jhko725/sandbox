@@ -169,6 +169,44 @@ def test_trajectory_term_of_a_held_state(offset: np.ndarray):
     )
 
 
+def test_neighbors_of_an_invalid_center_do_not_count(random_batch: Batch):
+    """With the second of two centers not valid, the trajectory term with neighbors is
+    the mean over both centers and the four neighbors of the first, written out for a
+    model that holds its first state; it does not change when the neighbors of the
+    second center change; and each term's `num_averaged` is the size of its mean."""
+    batch = eqx.tree_at(
+        lambda batch_: batch_.valid, random_batch, jnp.asarray([True, False])
+    )
+    assert batch.neighbors is not None
+    model = linear_ode(jnp.zeros((_DIM, _DIM)), SOLVER["tight"])
+    term = TrajectoryTerm(include_neighbors=True)
+    loss = make_loss({"trajectory": term}, {"trajectory": 1.0}, "exact", _ROLLOUT_STEPS)
+    centers, neighbors = np.asarray(batch.centers), np.asarray(batch.neighbors)
+    center_errors = np.mean((centers[:, 1:] - centers[:, :1]) ** 2, axis=(1, 2))
+    neighbor_errors = np.mean((neighbors[0, 1:] - neighbors[0, :1]) ** 2, axis=(0, 2))
+    expected = (center_errors.sum() + neighbor_errors.sum()) / (2 + _NUM_NEIGHBORS)
+    values, _ = loss.compute_terms(model, batch)
+    np.testing.assert_allclose(
+        float(values["trajectory"]), expected, rtol=TOL["trajectory_term"]
+    )
+    refilled = eqx.tree_at(
+        lambda batch_: batch_.neighbors, batch, batch.neighbors.at[1].add(3.0)
+    )
+    changed, _ = loss.compute_terms(model, refilled)
+    np.testing.assert_allclose(
+        float(changed["trajectory"]),
+        float(values["trajectory"]),
+        rtol=TOL["unread_values"],
+    )
+    terms_and_counts = (
+        (term, 2 + _NUM_NEIGHBORS),
+        (TrajectoryTerm(), 2),
+        (NeighborhoodTerm(MMDDiscrepancy(_BANDWIDTH)), 1),
+    )
+    for counted_term, count in terms_and_counts:
+        assert int(cast(AbstractTerm, counted_term).num_averaged(batch)) == count
+
+
 @given(
     initial=arrays(
         np.float64,
@@ -441,11 +479,12 @@ def _segment_data() -> SegmentData:
 def test_check_names_the_term_whose_needs_are_unmet():
     """`Loss.check` raises for a neighborhood term with data without a neighbor
     table, and for neighborhood evolution by the variational equations with a model
-    that is not an `AbstractVectorFieldModel`."""
+    that is not an `AbstractVectorFieldModel`, which it reports once for a loss with
+    two terms that need neighbors."""
     data = _segment_data()
     loss = make_loss(
         {
-            "trajectory": TrajectoryTerm(),
+            "trajectory": TrajectoryTerm(include_neighbors=True),
             "neighborhood": NeighborhoodTerm(MMDDiscrepancy(_BANDWIDTH)),
         },
         {"trajectory": 1.0, "neighborhood": 100.0},
@@ -455,9 +494,11 @@ def test_check_names_the_term_whose_needs_are_unmet():
     with pytest.raises(ValueError, match="term 'neighborhood' needs neighbors"):
         loss.check(linear_ode(jnp.eye(_DIM), SOLVER["tight"]), data)
     with pytest.raises(
-        ValueError, match="'second_order', which needs a model of class Abstract"
-    ):
+        ValueError,
+        match="the evolution method 'second_order' needs a model of class Abstract",
+    ) as raised:
         loss.check(cast(_Hold, _Hold(dim=_DIM)), data)
+    assert str(raised.value).count("second_order") == 1
     trajectory_only = make_loss(
         {"trajectory": TrajectoryTerm()}, {"trajectory": 1.0}, None, None
     )

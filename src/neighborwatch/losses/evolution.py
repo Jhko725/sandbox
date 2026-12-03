@@ -50,7 +50,7 @@ def evolve_neighborhood(
     `ValueError` when `method` is not one of the three names, or when it is a method
     of the variational equations and `model` is not an `AbstractVectorFieldModel`.
     """
-    required = required_model_class(method)
+    required = evolution_required_model_type(method)
     if not isinstance(model, required):
         raise ValueError(
             f"The evolution method {method!r} needs a model of class "
@@ -63,12 +63,13 @@ def evolve_neighborhood(
         return states[:, 0], states[:, 1:]
     order = 2 if method == "second_order" else 1
     # The cast is type-level only: the check above is against the class that
-    # `required_model_class` gives for the two methods of the variational equations.
+    # `evolution_required_model_type` gives for the two methods of the variational
+    # equations.
     vector_field_model = cast(AbstractVectorFieldModel, model)
     return _solve_variational(vector_field_model, ts, center0, neighbors0, order)
 
 
-def required_model_class(method: str) -> type[AbstractDynamicsModel]:
+def evolution_required_model_type(method: str) -> type[AbstractDynamicsModel]:
     """The model class that the evolution method `method` needs.
 
     `evolve_neighborhood` checks its model against it, and `Loss` reads it to report an

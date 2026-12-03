@@ -12,7 +12,7 @@ import abc
 import equinox as eqx
 import jax
 import jax.numpy as jnp
-from jaxtyping import Array, Float
+from jaxtyping import Array, Float, Int
 
 from neighborwatch.analysis.jacobian import jacobian
 from neighborwatch.continuous import AbstractVectorField
@@ -53,6 +53,15 @@ class AbstractTerm(eqx.Module):
         """The model class that the term accepts; any model by default."""
         return AbstractDynamicsModel
 
+    def num_averaged(self, batch: Batch) -> Int[Array, ""]:
+        """The number of items of `batch` that the term's mean runs over, which is the
+        weight of the batch when the term's values on several batches are averaged; the
+        number of centers by default.
+
+        A term whose mean leaves out some centers, or counts more than the centers,
+        overrides it."""
+        return jnp.asarray(batch.centers.shape[0])
+
     @abc.abstractmethod
     def __call__(self, prediction: Prediction, batch: Batch) -> Float[Array, ""]:
         """The value of the term.
@@ -79,7 +88,8 @@ class TrajectoryTerm(AbstractTerm):
     solve, count as further centers: the term is then the mean over centers and
     neighbors of each one's own mean squared error, as the efficient method of the
     submission computed (decision 10.17 of the plan of `contracts`). The neighbors of a
-    center that is not valid count too, as they did there.
+    center that is not valid do not count: they are copies of the center, which a batch
+    holds to keep its shape (`Batch.valid`). The submission counted them.
 
     **Fields:**
 
@@ -98,9 +108,19 @@ class TrajectoryTerm(AbstractTerm):
         """`include_neighbors`."""
         return self.include_neighbors
 
+    def num_averaged(self, batch: Batch) -> Int[Array, ""]:
+        """The number of centers, and with `include_neighbors` also the number of
+        neighbors of the valid centers."""
+        num_centers = jnp.asarray(batch.centers.shape[0])
+        if not self.include_neighbors:
+            return num_centers
+        if batch.neighbors is None:
+            raise ValueError("TrajectoryTerm with include_neighbors needs neighbors.")
+        return num_centers + batch.neighbors.shape[2] * jnp.sum(batch.valid)
+
     def __call__(self, prediction: Prediction, batch: Batch) -> Float[Array, ""]:
-        """The mean squared error of the centers, and of the neighbors with
-        `include_neighbors`."""
+        """The mean squared error of the centers, and with `include_neighbors` of the
+        centers and the neighbors of the valid centers."""
         if not self.include_neighbors:
             return jnp.mean((prediction.centers[:, 1:] - batch.centers[:, 1:]) ** 2)
         if prediction.neighbors_exact is None or batch.neighbors is None:
@@ -113,8 +133,9 @@ class TrajectoryTerm(AbstractTerm):
             (prediction.neighbors_exact[:, 1:] - batch.neighbors[:, 1:length]) ** 2,
             axis=(1, 3),
         )
-        # Center-major order, as the old class flattened the neighbors.
-        return jnp.mean(jnp.concatenate((centers, neighbors.reshape(-1))))
+        counted = jnp.broadcast_to(batch.valid[:, None], neighbors.shape)
+        total = jnp.sum(centers) + jnp.sum(jnp.where(counted, neighbors, 0.0))
+        return total / self.num_averaged(batch)
 
 
 class NeighborhoodTerm(AbstractTerm):
@@ -136,6 +157,10 @@ class NeighborhoodTerm(AbstractTerm):
     def needs_neighbors(self) -> bool:
         """Always."""
         return True
+
+    def num_averaged(self, batch: Batch) -> Int[Array, ""]:
+        """The number of valid centers."""
+        return jnp.sum(batch.valid)
 
     def __call__(self, prediction: Prediction, batch: Batch) -> Float[Array, ""]:
         """The masked mean over centers of the mean over times of the discrepancy."""
