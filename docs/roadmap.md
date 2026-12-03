@@ -75,7 +75,7 @@ throughout.
 
 Round 2 applies Joon's review of round 1 (`7d79038`). It is planned in
 [`plans/2026-12-01-contracts-round-2.md`](plans/2026-12-01-contracts-round-2.md), and
-its units are numbered from 0 again. [unconfirmed]
+its units are numbered from 0 again.
 
 | Unit | Item |
 |---|---|
@@ -114,9 +114,6 @@ which are Joon's decisions on the method core (rule R1).
 | 6 | `Run`, `Experiment`, the run seed, the configuration tree and `scripts/train.py` |
 | 7 | Write the documents of the branch, then stop for Joon's review |
 
-After the branch lands, Joon regenerates the stored data and runs 100 steps of each
-method on them (row V1 of [`verification.md`](verification.md)).
-
 ## Branch 5: `evaluation`
 
 The branch replaces the analysis scripts by one evaluation script, and holds the exit
@@ -128,6 +125,10 @@ check of the refactor. Its handoff is written after `runner` has merged.
 | 2 | `scripts/collect.py` | one table over runs and seeds |
 | 3 | Delete `scripts/analysis_lyapunov.py`, `scripts/analysis_sinkhorn.py`, `io.py` and `TimeSeriesDataset.downsample` | one way to read a run |
 | 4 | Exit check | Vanilla, DySLIM and the Neighborhood method on Lorenz63 at 10% noise and three seeds, read against the submission's claims, the Jacobian error first; the annulus against the nearest-neighbor table |
+
+After the branch lands, Joon regenerates the stored data and runs 100 steps of each
+method on them (row V1 of [`verification.md`](verification.md)). Joon moved the run
+there from the end of the branch `runner` on 2026-12-03.
 
 ## Branch 6: `baselines`
 
@@ -160,7 +161,7 @@ what follows.
 | Item | Needs |
 |---|---|
 | Hold a design round on the pointwise Jacobian metrics, using the checkpoints of the exit check | branch 5 |
-| Check the neighbor distances on the stored 18-dimensional Lorenz96 data, and whether `find_r_max` at the submission's settings raises on it [unconfirmed] | branch 3 |
+| Check the neighbor distances on the stored 18-dimensional Lorenz96 data, and whether `find_r_max` at the submission's settings raises on it. | branch 3 |
 | Add one benchmark whose vector field is not a polynomial | the runner |
 | Measure how the kernel values and the gradient of the MMD discrepancy change with dimension | the loss terms |
 | Train Vanilla and the Neighborhood method on spline-smoothed data | the runner |
@@ -172,7 +173,7 @@ what follows.
 | Compare kinds of neighborhood discrepancy, each at its best number of neighbors per center: the MMD discrepancy as submitted, the MMD discrepancy on displacements scaled by the outer radius, and the paired displacement discrepancy with squared error, with a Huber penalty and after group averaging | stage 1 |
 | Compare three ways to evolve a neighborhood: the variational equations at first order, at second order, and the exact neighbor solve | stage 1 |
 | Revise the fixed bandwidths of the MMD discrepancy (finding F15) | stage 1 |
-| Design round on the high-dimensional method: patch neighbors and their loss through the variational equations, the covariance term with a noise correction, and neighbors in a latent space [unconfirmed] | stage 1 |
+| Design round on the high-dimensional method: patch neighbors and their loss through the variational equations, the covariance term with a noise correction, and neighbors in a latent space. | stage 1 |
 
 **Gate A.** Joon picks the neighborhood discrepancy and the way to evolve a
 neighborhood. Every later model is trained with them.
@@ -278,3 +279,4 @@ ICML, Joon also decides here whether WP-NODE is ported as a further baseline.
 | 2026-12-03 | `runner` | Round 2: the experiment layer split into `run.py`, `experiment.py` and `provenance.py`; `DatasetView.training` and `with_dataset`; the wandb group from the configuration; `started_at` in the run's metadata | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
 | 2026-12-03 | `runner` | Round 2: the documents of the round, with ADR-0004 to ADR-0006 amended and finding F19 | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
 | 2026-12-03 | `runner` | Round 2: `ty` as the hook `types` at the locked version 1.0.0, with CI running the newest once more | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
+| 2026-12-03 | `runner` | Round 3: row V1 of the verification document moved to after the branch `evaluation` | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
