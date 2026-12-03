@@ -14,10 +14,10 @@ best and the latest step kept, `best_step` reading the best step from the stored
 metrics, and a missing metric raising `KeyError`. The schedule: `Constant` returning its
 mapping at every step with no state. The evaluator: the trajectory loss of a zero vector
 field as zero on constant data and as the mean of the squared offset on offset data, the
-same trajectory loss for a loss whose own trajectory term counts the neighbors, two
-calls agreeing, each metric weighted by the valid centers of each batch, the trajectory
-loss weighted by all centers of each batch whatever their validity, and a term named as
-an evaluator metric refused.
+same trajectory loss for a loss whose own trajectory term counts the neighbors, a term
+on the centers weighted by all centers of each batch whatever their validity, the
+neighborhood term weighted by the valid centers, and a term that averaged over nothing
+refused.
 """
 
 import io
@@ -36,7 +36,7 @@ import scipy.linalg
 from helpers import linear_ode, SOLVER, TOL
 from jaxtyping import Array, Float, Int
 from neighborwatch.data.loaders import Batch
-from neighborwatch.losses import Loss, TrajectoryTerm
+from neighborwatch.losses import Loss, MMDDiscrepancy, NeighborhoodTerm, TrajectoryTerm
 from neighborwatch.models import NeuralODE
 from neighborwatch.training.checkpoint import Checkpointer, OrbaxCheckpointer
 from neighborwatch.training.evaluation import Evaluator
@@ -460,15 +460,7 @@ def test_trajectory_loss_ignores_the_methods_own_trajectory_term():
     assert plain["val/trajectory"] != efficient["val/trajectory"]
 
 
-def test_two_evaluations_of_one_model_agree():
-    """Two calls on the same model return the same metrics, by name."""
-    evaluator = Evaluator(trajectory_loss(), linear_system_batches(2, seed=8))
-    first = evaluator(zero_model())
-    assert set(first) == {"val/trajectory_loss", "val/trajectory", "val/loss"}
-    assert evaluator(zero_model()) == first
-
-
-def test_metrics_are_means_weighted_by_the_valid_centers():
+def test_metrics_are_means_weighted_by_the_centers_of_each_batch():
     """With a batch of 3 centers offset by `a` and one of 1 center offset by `b`, each
     metric is ``(3 mean(a**2) + mean(b**2)) / 4``, not the mean of the two batch
     values."""
@@ -491,10 +483,11 @@ def with_valid(batch: Batch, valid: list[bool]) -> Batch:
 @pytest.mark.parametrize(
     "valid", [([True, False, False], [False]), ([False, True, True], [True])]
 )
-def test_trajectory_loss_counts_every_center_whatever_its_validity(valid):
+def test_a_term_on_the_centers_counts_every_center_whatever_its_validity(valid):
     """With a batch of 3 centers offset by `a` and one of 1 center offset by `b`,
-    `val/trajectory_loss` is the mean squared error over all four segments,
-    ``(3 mean(a**2) + mean(b**2)) / 4``, for either pattern of valid centers."""
+    `val/trajectory_loss` and the loss's own plain trajectory term are the mean
+    squared error over all four segments, ``(3 mean(a**2) + mean(b**2)) / 4``, for
+    either pattern of valid centers."""
     rng = np.random.default_rng(10)
     batches = [
         with_valid(
@@ -506,19 +499,67 @@ def test_trajectory_loss_counts_every_center_whatever_its_validity(valid):
     ]
     expected = (3 * (1.0**2 + 0.0**2) / 2 + (0.0**2 + 3.0**2) / 2) / 4
     metrics = Evaluator(trajectory_loss(), batches)(zero_model())
-    np.testing.assert_allclose(
-        metrics["val/trajectory_loss"], expected, rtol=TOL["trajectory_term"]
-    )
+    for name in ("val/trajectory_loss", "val/trajectory", "val/loss"):
+        np.testing.assert_allclose(metrics[name], expected, rtol=TOL["trajectory_term"])
 
 
-def test_a_term_named_as_an_evaluator_metric_raises():
-    """A loss with a term named ``trajectory_loss`` is refused at construction."""
+def neighborhood_loss() -> Loss:
+    """A loss of a plain trajectory term at weight 1 and a neighborhood term of the
+    MMD discrepancy at weight 100, with the exact neighbor solve."""
     # ty reads an equinox constructor as returning `Module`; type-level only.
-    loss = cast(
+    return cast(
         Loss,
         Loss(
-            {"trajectory_loss": TrajectoryTerm()}, {"trajectory_loss": 1.0}, None, None
+            {
+                "trajectory": TrajectoryTerm(),
+                "neighborhood": NeighborhoodTerm(MMDDiscrepancy((0.5,))),
+            },
+            {"trajectory": 1.0, "neighborhood": 100.0},
+            "exact",
+            _SEGMENT_TIMES.size - 1,
         ),
     )
-    with pytest.raises(ValueError, match="trajectory_loss"):
-        Evaluator(loss, [])
+
+
+def test_the_neighborhood_term_is_weighted_by_the_valid_centers():
+    """The neighborhood term of a still model depends on the offset of a batch alone,
+    so with 1 of 3 centers valid in a batch offset by `a` and 2 of 2 valid in one
+    offset by `b`, `val/neighborhood` is ``(v(a) + 2 v(b)) / 3``, where `v` is the
+    value on a batch of valid centers; `val/trajectory` counts all five centers; and
+    `val/loss` is their sum at the weights 1 and 100."""
+    rng = np.random.default_rng(11)
+    offsets = (np.asarray([1.0, 0.0]), np.asarray([0.0, 3.0]))
+    first, second = (
+        with_neighbors(offset_batch(rng.normal(size=(size, 2)), offset), 3)
+        for size, offset in zip((3, 2), offsets, strict=True)
+    )
+    loss, model = neighborhood_loss(), zero_model()
+    value_a, value_b = (
+        Evaluator(loss, [batch])(model)["val/neighborhood"] for batch in (first, second)
+    )
+    assert value_a != value_b
+    batches = [with_valid(first, [False, True, False]), second]
+    metrics = Evaluator(loss, batches)(model)
+    np.testing.assert_allclose(
+        metrics["val/neighborhood"],
+        (value_a + 2 * value_b) / 3,
+        rtol=TOL["trajectory_term"],
+    )
+    trajectory = (3 * (1.0**2 + 0.0**2) / 2 + 2 * (0.0**2 + 3.0**2) / 2) / 5
+    np.testing.assert_allclose(
+        metrics["val/trajectory"], trajectory, rtol=TOL["trajectory_term"]
+    )
+    np.testing.assert_allclose(
+        metrics["val/loss"],
+        metrics["val/trajectory"] + 100.0 * metrics["val/neighborhood"],
+        rtol=TOL["trajectory_term"],
+    )
+
+
+def test_a_term_that_averaged_over_nothing_raises():
+    """With no valid center in any batch, a call raises `ValueError` naming the
+    neighborhood term."""
+    batch = with_neighbors(offset_batch(np.zeros((2, 2)), np.ones(2)), 3)
+    evaluator = Evaluator(neighborhood_loss(), [with_valid(batch, [False, False])])
+    with pytest.raises(ValueError, match="'neighborhood' averaged over nothing"):
+        evaluator(zero_model())

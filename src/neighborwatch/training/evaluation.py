@@ -1,20 +1,19 @@
 """The validation metrics of a model on fixed batches.
 
 `Evaluator` is the ``evaluate`` callable that `Trainer.train` takes. It computes every
-term of the method's `Loss` on the fixed validation batches of `validation_batches`,
-the loss at its default weights, and the trajectory loss of the centers. The last is
-computed by a plain `TrajectoryTerm` for every method, so it is the one number that
-compares methods and selects the checkpoint (decisions 10.6 and 10.8 of the plan of
-`runner`).
+term of the method's `Loss` on the fixed validation batches of
+`SegmentData.validation_batches`, the loss at its default weights, and the trajectory
+loss of the centers. The last is computed by a plain `TrajectoryTerm` for every method,
+so it is the one number that compares methods and selects the checkpoint (decisions
+10.6 and 10.8 of the plan of `runner`).
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from functools import cached_property
-from typing import cast
+from typing import cast, ClassVar
 
 import equinox as eqx
 import jax
-import jax.numpy as jnp
 import numpy as np
 from jaxtyping import Array, Float, Int
 
@@ -23,40 +22,38 @@ from neighborwatch.losses import Loss, TrajectoryTerm
 from neighborwatch.models import AbstractDynamicsModel
 
 
-# The metric names that the evaluator gives to values other than a term of the loss.
-_TRAJECTORY_LOSS = "trajectory_loss"
-_LOSS = "loss"
+BatchValues = tuple[dict[str, Float[Array, ""]], dict[str, Int[Array, ""]]]
+"""The value of each metric on one batch, and the number of items that its mean ran
+over, both by metric name."""
 
 
 class Evaluator:
     """The validation metrics of a model: each term of a loss, the loss at its default
     weights, and the trajectory loss of the centers, averaged over fixed batches.
 
-    The value of a term, and of the loss, is the mean of its values on the batches,
-    each weighted by the number of valid centers of the batch (`Batch.valid`; decision
-    C8 of the plan of `runner`). A term that averages over the valid centers of a
-    batch, such as `NeighborhoodTerm`, then averages over the valid centers of all
-    batches. A batch with no valid center has weight zero and does not count; when no
-    batch has a valid center, a call raises.
+    The value of a term is the mean of its values on the batches, each weighted by the
+    number of items that the term averaged over in that batch
+    (`AbstractTerm.num_averaged`). It is then the term's mean over all validation
+    batches: `NeighborhoodTerm` averages over the valid centers of all batches, and a
+    term on the centers averages over every center, whatever its validity. The loss is
+    the sum of these values at the loss's default weights.
 
     ``val/trajectory_loss`` is the mean squared error of the predicted centers over all
     validation segments (item 5.2 of the plan of `runner`). It is computed by a plain
     `TrajectoryTerm()` whatever the loss's own trajectory term is, since the term of
-    the efficient method also counts the neighbors. Its batches are weighted by their
-    numbers of centers, valid or not, because the plain term averages over every center
-    of a batch: the value then does not depend on a neighbor table, and a method with a
-    table reports the number that a method without one reports on the same data. The
+    the efficient method also counts the neighbors. A method with a neighbor table
+    then reports the number that a method without one reports on the same data. The
     centers are predicted twice per batch, once for the loss and once for this term.
 
     The values of each batch are computed by one jitted function, compiled once per
-    batch shape, and a call reads them from the device once.
-
-    Nothing is computed at construction (R3).
+    batch shape, and a call reads them from the device once. Nothing is computed at
+    construction (R3).
 
     **Arguments:**
 
     - `loss`: the loss of the method.
-    - `batches`: the validation batches, as `validation_batches` returns them.
+    - `batches`: the validation batches, as `SegmentData.validation_batches` returns
+        them.
 
     **Raises:**
 
@@ -64,8 +61,14 @@ class Evaluator:
     metric names that the evaluator gives to other values.
     """
 
+    TRAJECTORY_LOSS: ClassVar[str] = "trajectory_loss"
+    LOSS: ClassVar[str] = "loss"
+
+    loss: Loss
+    batches: list[Batch]
+
     def __init__(self, loss: Loss, batches: Sequence[Batch]) -> None:
-        reserved = sorted({_TRAJECTORY_LOSS, _LOSS} & set(loss.terms))
+        reserved = sorted({self.TRAJECTORY_LOSS, self.LOSS} & set(loss.terms))
         if reserved:
             raise ValueError(
                 f"The terms {reserved} have names that the evaluator gives to other "
@@ -82,12 +85,34 @@ class Evaluator:
         return cast(
             Loss,
             Loss(
-                {_TRAJECTORY_LOSS: TrajectoryTerm()},
-                {_TRAJECTORY_LOSS: 1.0},
+                {self.TRAJECTORY_LOSS: TrajectoryTerm()},
+                {self.TRAJECTORY_LOSS: 1.0},
                 None,
                 None,
             ),
         )
+
+    @cached_property
+    def batch_values(self) -> Callable[[AbstractDynamicsModel, Batch], BatchValues]:
+        """The jitted ``(model, batch) -> (values, counts)``, compiled once per shape
+        of the batch and of the model."""
+        return eqx.filter_jit(self._batch_values)
+
+    def _batch_values(self, model: AbstractDynamicsModel, batch: Batch) -> BatchValues:
+        """The value of every term of the loss and of the trajectory loss on `batch`,
+        and the number of items that each one's mean ran over."""
+        losses = (self.loss, self._trajectory_loss)
+        values = {
+            name: value
+            for loss in losses
+            for name, value in loss.compute_terms(model, batch)[0].items()
+        }
+        counts = {
+            name: term.num_averaged(batch)
+            for loss in losses
+            for name, term in loss.terms.items()
+        }
+        return values, counts
 
     def __call__(self, model: AbstractDynamicsModel) -> dict[str, float]:
         """The validation metrics of `model`.
@@ -99,71 +124,27 @@ class Evaluator:
         **Returns:**
 
         ``val/trajectory_loss``, ``val/<name>`` for every term of the loss, and
-        ``val/loss`` at the loss's default weights. ``val/trajectory_loss`` is the
-        mean over the batches weighted by their numbers of centers, and every other
-        value the mean weighted by their numbers of valid centers.
+        ``val/loss``, the sum of the terms' values at the loss's default weights.
 
         **Raises:**
 
-        `ValueError` when no batch has a valid center, since every weight is then zero.
+        `ValueError` naming the term when its mean ran over nothing in every batch,
+        such as a neighborhood term when no batch has a valid center.
         """
         outputs = jax.device_get(
-            [
-                _jitted_batch_metrics(self.loss, self._trajectory_loss, model, batch)
-                for batch in self.batches
-            ]
+            [self.batch_values(model, batch) for batch in self.batches]
         )
-        valid_counts = np.asarray([count for _, count in outputs], dtype=np.float64)
-        if valid_counts.sum() == 0:
-            raise ValueError(
-                f"None of the {len(self.batches)} validation batches has a valid "
-                "center, so no term has a weighted mean."
-            )
-        center_counts = np.asarray(
-            [batch.centers.shape[0] for batch in self.batches], dtype=np.float64
+        metrics: dict[str, float] = {}
+        for name in (*self.loss.terms, self.TRAJECTORY_LOSS):
+            counts = [counts[name] for _, counts in outputs]
+            if sum(counts) == 0:
+                raise ValueError(
+                    f"The term {name!r} averaged over nothing in the "
+                    f"{len(self.batches)} validation batches."
+                )
+            values = [values[name] for values, _ in outputs]
+            metrics[name] = float(np.average(values, weights=counts))
+        metrics[self.LOSS] = sum(
+            weight * metrics[name] for name, weight in self.loss.default_weights.items()
         )
-        return {
-            f"val/{name}": _weighted_mean(
-                [metrics[name] for metrics, _ in outputs],
-                center_counts if name == _TRAJECTORY_LOSS else valid_counts,
-            )
-            for name in outputs[0][0]
-        }
-
-
-def _weighted_mean(
-    values: list[Float[np.ndarray, ""]], weights: Float[np.ndarray, " batches"]
-) -> float:
-    """The mean of the batch values `values` weighted by `weights`."""
-    return float(np.dot(weights, values) / weights.sum())
-
-
-def _batch_metrics(
-    loss: Loss, trajectory_loss: Loss, model: AbstractDynamicsModel, batch: Batch
-) -> tuple[dict[str, Float[Array, ""]], Int[Array, ""]]:
-    """The metrics of one batch by name, without the prefix ``val/``, and its number
-    of valid centers.
-
-    **Arguments:**
-
-    - `loss`: the loss of the method, at its default weights.
-    - `trajectory_loss`: the loss of one plain `TrajectoryTerm`.
-    - `model`: the model.
-    - `batch`: the batch.
-
-    **Returns:**
-
-    The trajectory loss, each term of `loss` by its name and `loss` at its default
-    weights; and the number of valid centers of `batch`.
-    """
-    total, values = loss(model, batch)
-    trajectory, _ = trajectory_loss(model, batch)
-    metrics = {name: values[name] for name in loss.terms}
-    metrics[_TRAJECTORY_LOSS] = trajectory
-    metrics[_LOSS] = total
-    return metrics, jnp.sum(batch.valid)
-
-
-# One compiled program per shape of the batch and of the model; the loss's structure is
-# static.
-_jitted_batch_metrics = eqx.filter_jit(_batch_metrics)
+        return {f"val/{name}": value for name, value in metrics.items()}
