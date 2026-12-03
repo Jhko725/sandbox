@@ -87,10 +87,13 @@ different noise (`src/neighborwatch/data/view.py`, `src/neighborwatch/experiment
 | `data/take3/lorenz63_test.hdf5` | test | 50 trajectories, as above | unused: no script reads `files.test` **[code]** |
 
 Each file stores the dataset variables `trajectories` (dimensions `traj`, `time`,
-`dim`) and `lyapunovs` (`dim`), the coordinate `time`, and the attributes `period` and
-`content_hash` (`TimeSeriesDataset.to_hdf5` in `src/neighborwatch/data/dataset.py`)
-**[code]**. The stored files were written by the script's former `to_xarray`; whether
-they carry `content_hash` is not recorded.
+`dim`) and `lyapunovs` (`dim`), the coordinate `time`, and the attributes `period`,
+`content_hash`, `lyapunov_t_max`, `lyapunov_dt`, `lyapunov_rtol` and `lyapunov_atol`
+(`TimeSeriesDataset.to_hdf5` in `src/neighborwatch/data/dataset.py`) **[code]**. The
+four `lyapunov_*` attributes record the span, the step and the tolerances with which the
+spectrum was computed, and `from_hdf5` raises on a file without them. The stored files
+were written by the script's former `to_xarray`; whether they carry `content_hash` is
+not recorded, and they carry no `lyapunov_*` attribute until they are regenerated.
 
 ## 4. Preprocessing
 

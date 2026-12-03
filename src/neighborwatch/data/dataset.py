@@ -14,6 +14,32 @@ from ..continuous import AbstractVectorField, solve_ode_batch, SolverConfig
 from ..utils.hashing import hash_arrays
 
 
+@dataclass(frozen=True)
+class LyapunovSettings:
+    """The span, the step and the tolerances with which a Lyapunov spectrum was
+    computed, so that the spectrum of a model can be computed alike.
+
+    **Fields:**
+
+    - `t_max`: the span of the estimate.
+    - `dt`: the step of the estimate.
+    - `rtol`, `atol`: the relative and the absolute tolerance of the solves.
+    """
+
+    t_max: float
+    dt: float
+    rtol: float
+    atol: float
+
+
+_LYAPUNOV_ATTRIBUTES = (
+    "lyapunov_t_max",
+    "lyapunov_dt",
+    "lyapunov_rtol",
+    "lyapunov_atol",
+)
+
+
 @dataclass(frozen=True, eq=False, kw_only=True)
 class TimeSeriesDataset:
     """The trajectories of a dynamical system as stored in a file, in the coordinates
@@ -35,6 +61,8 @@ class TimeSeriesDataset:
         none was.
     - `lyapunovs`: the Lyapunov spectrum estimated when the data were generated, or
         `None` when none was.
+    - `lyapunov_settings`: the settings with which `lyapunovs` was computed, `None`
+        when `lyapunovs` is `None`.
     - `content_hash`: `hash_arrays(t, u)`, computed at construction.
     """
 
@@ -42,6 +70,7 @@ class TimeSeriesDataset:
     u: Float[np.ndarray, "samples time dim"]
     period: float | None
     lyapunovs: Float[np.ndarray, " dim"] | None
+    lyapunov_settings: LyapunovSettings | None
     content_hash: str = field(init=False)
 
     def __post_init__(self) -> None:
@@ -90,7 +119,8 @@ class TimeSeriesDataset:
 
         The file holds the variable `trajectories` of the dimensions `traj`, `time`
         and `dim`, with the coordinate `time`, the variable `lyapunovs` of the
-        dimension `dim`, and the attributes `period` and `content_hash`.
+        dimension `dim`, and the attributes `period`, `content_hash`,
+        `lyapunov_t_max`, `lyapunov_dt`, `lyapunov_rtol` and `lyapunov_atol`.
 
         **Arguments:**
 
@@ -98,13 +128,15 @@ class TimeSeriesDataset:
 
         **Raises:**
 
-        `ValueError` when the period or the Lyapunov spectrum is `None`, since the
-        file stores both.
+        `ValueError` when the period, the Lyapunov spectrum or its settings is `None`,
+        since the file stores all three.
         """
-        if self.period is None or self.lyapunovs is None:
+        settings = self.lyapunov_settings
+        if self.period is None or self.lyapunovs is None or settings is None:
             raise ValueError(
-                "the file stores a period and a Lyapunov spectrum, and this dataset "
-                f"has period={self.period} and lyapunovs={self.lyapunovs}"
+                "the file stores a period, a Lyapunov spectrum and its settings, and "
+                f"this dataset has period={self.period}, lyapunovs={self.lyapunovs} "
+                f"and lyapunov_settings={settings}"
             )
         xr.Dataset(
             data_vars={
@@ -113,7 +145,14 @@ class TimeSeriesDataset:
                 ),
                 "lyapunovs": (["dim"], self.lyapunovs),
             },
-            attrs={"period": float(self.period), "content_hash": self.content_hash},
+            attrs={
+                "period": float(self.period),
+                "content_hash": self.content_hash,
+                "lyapunov_t_max": settings.t_max,
+                "lyapunov_dt": settings.dt,
+                "lyapunov_rtol": settings.rtol,
+                "lyapunov_atol": settings.atol,
+            },
         ).to_netcdf(filepath, engine="h5netcdf")
 
     @classmethod
@@ -133,15 +172,25 @@ class TimeSeriesDataset:
 
         **Raises:**
 
-        `ValueError` when the file stores no content hash, or one that differs from the
-        hash of its arrays.
+        `ValueError` when the file lacks one of the attributes `lyapunov_t_max`,
+        `lyapunov_dt`, `lyapunov_rtol` and `lyapunov_atol`, stores no content hash, or
+        stores one that differs from the hash of its arrays.
         """
         stored = xr.load_dataset(filepath, engine="h5netcdf")
+        for name in _LYAPUNOV_ATTRIBUTES:
+            if name not in stored.attrs:
+                raise ValueError(f"{filepath} lacks the attribute {name}")
         dataset = cls(
             t=stored.coords["time"].to_numpy(),
             u=stored["trajectories"].transpose("traj", "time", "dim").to_numpy(),
             period=float(stored.attrs["period"]),
             lyapunovs=stored["lyapunovs"].to_numpy(),
+            lyapunov_settings=LyapunovSettings(
+                t_max=float(stored.attrs["lyapunov_t_max"]),
+                dt=float(stored.attrs["lyapunov_dt"]),
+                rtol=float(stored.attrs["lyapunov_rtol"]),
+                atol=float(stored.attrs["lyapunov_atol"]),
+            ),
         )
         stored_hash = stored.attrs.get("content_hash")
         if stored_hash is None:
@@ -181,10 +230,15 @@ def generate_ode_dataset(
 
     **Returns:**
 
-    The dataset in the coordinates of the system, without period or Lyapunov spectrum.
+    The dataset in the coordinates of the system, without period, Lyapunov spectrum
+    or Lyapunov settings.
     """
     ts = jnp.asarray(ts)
     u = solve_ode_batch(ode, ts, jnp.asarray(u0), solver_config, batch_size=batch_size)
     return TimeSeriesDataset(
-        t=np.asarray(ts), u=np.asarray(u), period=None, lyapunovs=None
+        t=np.asarray(ts),
+        u=np.asarray(u),
+        period=None,
+        lyapunovs=None,
+        lyapunov_settings=None,
     )

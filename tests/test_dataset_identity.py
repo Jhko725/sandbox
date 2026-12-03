@@ -10,12 +10,13 @@ import pytest
 import xarray as xr
 from helpers import lorenz63_dataset, TOL, training_view
 from hypothesis import assume, given, strategies as st
-from neighborwatch.data.dataset import TimeSeriesDataset
+from neighborwatch.data.dataset import LyapunovSettings, TimeSeriesDataset
 from neighborwatch.transforms import Standardization
 from neighborwatch.utils.hashing import hash_arrays
 
 
 _SEEDS = st.integers(min_value=0, max_value=2**32 - 1)
+_SETTINGS = LyapunovSettings(t_max=400.0, dt=0.2, rtol=1e-8, atol=1e-8)
 
 
 def _rewrite_hash(source: Path, target: Path, stored_hash: str | None):
@@ -32,9 +33,14 @@ def _rewrite_hash(source: Path, target: Path, stored_hash: str | None):
 def clean() -> TimeSeriesDataset:
     """Clean Lorenz63 data: 8 trajectories of 2000 points at a step of 0.01, enough
     points that the variance bound below detects noise 1.5 times too large at a noise
-    level of 0.1 or more. The period and the spectrum are placeholders that the file
-    layout needs."""
-    return replace(lorenz63_dataset(8, 20.0, seed=0), period=1.0, lyapunovs=np.zeros(3))
+    level of 0.1 or more. The period, the spectrum and its settings are placeholders
+    that the file layout needs."""
+    return replace(
+        lorenz63_dataset(8, 20.0, seed=0),
+        period=1.0,
+        lyapunovs=np.zeros(3),
+        lyapunov_settings=_SETTINGS,
+    )
 
 
 @pytest.fixture(scope="module")
@@ -185,6 +191,32 @@ def test_a_dataset_survives_a_write_and_a_load(
     np.testing.assert_array_equal(loaded.u, clean.u)
     assert loaded.period == clean.period
     np.testing.assert_array_equal(loaded.lyapunovs, clean.lyapunovs)
+    assert loaded.lyapunov_settings == clean.lyapunov_settings
+
+
+@pytest.mark.parametrize(
+    "name", ["lyapunov_t_max", "lyapunov_dt", "lyapunov_rtol", "lyapunov_atol"]
+)
+def test_a_file_without_a_lyapunov_attribute_raises(
+    train_path: Path, tmp_path: Path, name: str
+):
+    """A file that lacks one of the four Lyapunov attributes does not load, and the
+    error names the attribute."""
+    stored = xr.load_dataset(train_path, engine="h5netcdf")
+    stored.attrs.pop(name)
+    path = tmp_path / "without_attribute.hdf5"
+    stored.to_netcdf(path, engine="h5netcdf")
+    with pytest.raises(ValueError, match=name):
+        TimeSeriesDataset.from_hdf5(path)
+
+
+def test_to_hdf5_raises_without_lyapunov_settings(
+    clean: TimeSeriesDataset, tmp_path: Path
+):
+    """A dataset that has no Lyapunov settings is not written, since the file stores
+    them."""
+    with pytest.raises(ValueError, match="its settings"):
+        replace(clean, lyapunov_settings=None).to_hdf5(tmp_path / "no_settings.hdf5")
 
 
 def test_to_hdf5_raises_without_a_period(clean: TimeSeriesDataset, tmp_path: Path):

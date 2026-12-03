@@ -1,6 +1,7 @@
 from collections.abc import Mapping, Sequence
 from copy import replace
 from pathlib import Path
+from typing import cast
 
 import hydra
 import jax
@@ -10,7 +11,11 @@ from hydra.core.hydra_config import HydraConfig
 from neighborwatch.analysis import period_from_average_power_spectrum
 from neighborwatch.analysis.lyapunov import calculate_lyapunov
 from neighborwatch.continuous import AbstractVectorField, solve_ode_batch, SolverConfig
-from neighborwatch.data.dataset import generate_ode_dataset, TimeSeriesDataset
+from neighborwatch.data.dataset import (
+    generate_ode_dataset,
+    LyapunovSettings,
+    TimeSeriesDataset,
+)
 from omegaconf import DictConfig
 
 
@@ -43,7 +48,8 @@ def generate_datasets(
     `init_mean` and standard deviation `init_std`, then run for `burnin_time` so that
     they reach the attractor. The period is estimated once, from the split named
     `train`, and sets the times of every split. The Lyapunov spectrum of a split is the
-    mean over its initial states of `calculate_lyapunov`.
+    mean over its initial states of `calculate_lyapunov`. Each dataset records the
+    span, the step and the tolerances of that estimate as `lyapunov_settings`.
 
     **Arguments:**
 
@@ -100,6 +106,14 @@ def generate_datasets(
     )
     t_data = jnp.arange(0, num_periods * period, period / pts_per_period)
     t_lyapunov = jnp.arange(0, lyapunov_t_max, lyapunov_dt)
+    # `rtol` and `atol` are floats for the adaptive controller that the Lyapunov solve
+    # needs; the cast is type-level only.
+    lyapunov_settings = LyapunovSettings(
+        t_max=lyapunov_t_max,
+        dt=lyapunov_dt,
+        rtol=cast(float, solver_config.rtol),
+        atol=cast(float, solver_config.atol),
+    )
 
     datasets = {}
     for split, u0 in u0s.items():
@@ -110,7 +124,10 @@ def generate_datasets(
             ode, t_lyapunov, u0, solver_config, batch_size=batch_size
         )
         datasets[split] = replace(
-            dataset, period=float(period), lyapunovs=np.asarray(lyapunovs)
+            dataset,
+            period=float(period),
+            lyapunovs=np.asarray(lyapunovs),
+            lyapunov_settings=lyapunov_settings,
         )
     return datasets
 

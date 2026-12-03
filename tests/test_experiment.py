@@ -34,6 +34,7 @@ import numpy as np
 import pytest
 from helpers import lorenz63_dataset, TOL
 from jaxtyping import Array, Float, Int
+from neighborwatch.data.dataset import LyapunovSettings
 from neighborwatch.data.loaders import Batch
 from neighborwatch.experiment.experiment import Experiment, load_model
 from neighborwatch.experiment.instantiate import instantiate
@@ -257,7 +258,12 @@ def data_files(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     for seed, split in enumerate(_SPLITS):
         dataset = lorenz63_dataset(4, 2.0, seed=seed)
         paths[split] = directory / f"lorenz63_{split}.hdf5"
-        replace(dataset, period=1.0, lyapunovs=np.zeros(3)).to_hdf5(paths[split])
+        replace(
+            dataset,
+            period=1.0,
+            lyapunovs=np.zeros(3),
+            lyapunov_settings=LyapunovSettings(t_max=4.0, dt=0.2, rtol=1e-8, atol=1e-8),
+        ).to_hdf5(paths[split])
     return paths
 
 

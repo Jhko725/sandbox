@@ -33,7 +33,7 @@ def power_spectrum1d(
     x: Float[Array, " N"], standardize: bool = True, smoothing: int | None = 20
 ) -> Float[Array, " N"]:
     if standardize:
-        x = x - jnp.mean(x) / jnp.std(x)
+        x = (x - jnp.mean(x)) / jnp.std(x)
     x_fft = jnp.fft.rfft(x)
     ps = 2 * jnp.abs(x_fft) ** 2 / len(x)
     if smoothing is not None:

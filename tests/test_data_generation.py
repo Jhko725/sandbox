@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from helpers import SOLVER
 from neighborwatch.continuous import Lorenz63
-from neighborwatch.data.dataset import TimeSeriesDataset
+from neighborwatch.data.dataset import LyapunovSettings, TimeSeriesDataset
 
 
 pytestmark = pytest.mark.slow
@@ -88,6 +88,16 @@ def test_each_split_has_a_lyapunov_spectrum_of_the_system_dimension(
         assert np.all(np.isfinite(dataset.lyapunovs))
 
 
+def test_each_split_records_the_lyapunov_settings_of_its_arguments(
+    datasets: dict[str, TimeSeriesDataset],
+):
+    """The settings are the span and the step passed in and the tolerances of
+    `SOLVER["data"]`."""
+    expected = LyapunovSettings(t_max=4.0, dt=0.2, rtol=1e-8, atol=1e-10)
+    for dataset in datasets.values():
+        assert dataset.lyapunov_settings == expected
+
+
 def test_same_settings_give_the_same_content_hashes(
     datasets: dict[str, TimeSeriesDataset],
 ):
@@ -108,6 +118,7 @@ def test_a_dataset_survives_the_file(
     loaded = TimeSeriesDataset.from_hdf5(tmp_path / "train.hdf5")
     assert loaded.content_hash == dataset.content_hash
     assert loaded.period == dataset.period
+    assert loaded.lyapunov_settings == dataset.lyapunov_settings
     assert dataset.lyapunovs is not None and loaded.lyapunovs is not None
     np.testing.assert_array_equal(loaded.lyapunovs, dataset.lyapunovs)
 

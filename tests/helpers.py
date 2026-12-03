@@ -125,7 +125,8 @@ def lorenz63_dataset(
 
     **Returns:**
 
-    The dataset in the coordinates of the system, without period or Lyapunov spectrum.
+    The dataset in the coordinates of the system, without period, Lyapunov spectrum
+    or Lyapunov settings.
     """
     # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
     system = cast(Lorenz63, Lorenz63())
