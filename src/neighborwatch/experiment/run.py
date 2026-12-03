@@ -377,7 +377,7 @@ class Experiment:
     def train(
         self, logger: Logger | None = None, *, checkpointer: Checkpointer | None = None
     ) -> TrainerState:
-        """Run ``training.num_steps`` minus the step of `state`, evaluating every
+        """Train from the step of `state` to ``training.num_steps``, evaluating every
         ``training.eval_every`` steps.
 
         **Arguments:**
@@ -402,7 +402,7 @@ class Experiment:
             return self.trainer.train(
                 self.state,
                 self.batches,
-                num_steps=training["num_steps"] - int(self.state.step),
+                num_steps=training["num_steps"],
                 logger=logger,
                 checkpointer=(
                     self.run.checkpointer() if checkpointer is None else checkpointer

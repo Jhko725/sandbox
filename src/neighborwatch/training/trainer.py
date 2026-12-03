@@ -13,8 +13,8 @@ No step draws a random number, so the state carries no key: the caller draws the
 of each step outside the step, and a resumed run continues from ``state.step`` alone.
 The loop never reads a device value itself: the logger decides when to sync
 (`DelayedLogger`), and evaluation syncs only every `eval_every` steps. The logger, the
-checkpointer and the evaluation function are passed in, so tests run with `NullLogger`
-and `NullCheckpointer`, and the caller wires wandb, Orbax and the run directory.
+checkpointer and the evaluation function are passed in: the defaults log and write
+nothing, and the caller wires wandb, Orbax and the run directory.
 """
 
 from __future__ import annotations
@@ -112,22 +112,6 @@ class TrainerState(eqx.Module, Generic[M]):
         return eqx.filter(pytree, self.is_trainable)
 
 
-def check_batch_dtype(batch: Batch) -> None:
-    """Refuse a batch whose centers are not float64, since every tolerance of the
-    project assumes float64 (rule R4).
-
-    **Raises:**
-
-    `TypeError` naming the dtype of `batch.centers` when it is not float64; with
-    ``jax_enable_x64`` off, JAX rounds every array to float32, so this check fails."""
-    if batch.centers.dtype != jnp.float64:
-        raise TypeError(
-            f"batch.centers is {batch.centers.dtype}, not float64; enable "
-            "jax_enable_x64 (jax.config.update('jax_enable_x64', True)) and build the "
-            "batches from float64 data."
-        )
-
-
 class Trainer(Generic[M]):
     """What defines a training step: the optimizer, the loss, the loss-weight schedule
     and the predicate of the trainable leaves.
@@ -222,27 +206,29 @@ class Trainer(Generic[M]):
         train_loader: Iterable[Batch],
         *,
         num_steps: int,
-        logger: Logger | None = None,
-        checkpointer: Checkpointer | None = None,
+        logger: Logger = NullLogger(),
+        checkpointer: Checkpointer = NullCheckpointer(),
         evaluate: Callable[[M], Mapping[str, Any]] | None = None,
         eval_every: int = 1,
         stop_on_nonfinite: bool = True,
     ) -> TrainerState[M]:
-        """Run `num_steps` steps, or fewer when the batches end first.
+        """Train until the state is at step `num_steps`, or until the batches end.
 
-        Batches are used as the iterable yields them; an iterable that ends before
-        `num_steps` stops the run with a warning. The logger and the checkpointer are
-        entered as context managers, so they close, and a `DelayedLogger` flushes,
-        even if a step raises.
+        `num_steps` is the step at which the run ends, not a number of further steps:
+        a state restored at step 20 with ``num_steps=30`` takes 10 steps, and a state
+        already at `num_steps` is returned as it is. Batches are used as the iterable
+        yields them; an iterable that ends before `num_steps` stops the run with a
+        warning. The logger and the checkpointer are entered as context managers, so
+        they close, and a `DelayedLogger` flushes, even if a step raises.
 
         **Arguments:**
 
         - `model_or_state`: a model to start from, or a restored `TrainerState` to
             resume from.
         - `train_loader`: the batches, one per step.
-        - `num_steps`: the number of steps to run.
-        - `logger`: the logger; `NullLogger` when ``None``.
-        - `checkpointer`: the checkpointer; `NullCheckpointer` when ``None``.
+        - `num_steps`: the step at which the run ends.
+        - `logger`: the logger; by default one that logs nothing.
+        - `checkpointer`: the checkpointer; by default one that writes nothing.
         - `evaluate`: ``model -> validation metrics``. They are logged under their own
             names and passed to ``checkpointer.save`` every `eval_every` steps. The
             final step is evaluated and checkpointed whatever the save policy;
@@ -260,34 +246,32 @@ class Trainer(Generic[M]):
 
         **Raises:**
 
-        `ValueError` for a negative `num_steps` or an `eval_every` below 1;
-        `TypeError` when the first batch is not float64 (`check_batch_dtype`);
-        `FloatingPointError` as above."""
-        _check_train_arguments(num_steps, eval_every)
+        `ValueError` when the state is past `num_steps`, or for an `eval_every` below
+        1; `FloatingPointError` as above."""
         resumed = isinstance(model_or_state, TrainerState)
         state = model_or_state if resumed else self.init(model_or_state)
-        log: Logger = NullLogger() if logger is None else logger
-        ckpt: Checkpointer = (
-            NullCheckpointer() if checkpointer is None else checkpointer
-        )
+        step = int(state.step)  # a Python counter: the loop never reads the device
+        if step > num_steps:
+            raise ValueError(
+                f"The state is at step {step}, past num_steps={num_steps}."
+            )
+        if eval_every < 1:
+            raise ValueError(f"eval_every must be at least 1, got {eval_every}.")
         # A resumed state was restored from a checkpoint of its own step.
-        saved_step = int(state.step) if resumed else -1
+        saved_step = step if resumed else -1
         batches = iter(train_loader)
-        step = int(state.step)  # a Python counter: the device value is never read
-        with log, ckpt:
-            for i in range(num_steps):
+        with logger, checkpointer:
+            while step < num_steps:
                 batch = next(batches, None)
                 if batch is None:
                     warnings.warn(
-                        f"The batches ended after {i} of {num_steps} steps.",
+                        f"The batches ended at step {step} of {num_steps}.",
                         stacklevel=2,
                     )
                     break
-                if i == 0:
-                    check_batch_dtype(batch)
                 state, metrics = self.train_step(state, batch)
                 step += 1
-                log.log(metrics, step)
+                logger.log(metrics, step)
                 if (
                     evaluate is not None
                     and step % eval_every == 0
@@ -295,8 +279,8 @@ class Trainer(Generic[M]):
                         state,
                         step,
                         evaluate,
-                        log,
-                        ckpt,
+                        logger,
+                        checkpointer,
                         saved_step,
                         stop_on_nonfinite=stop_on_nonfinite,
                         force=False,
@@ -310,25 +294,13 @@ class Trainer(Generic[M]):
                     state,
                     step,
                     evaluate,
-                    log,
-                    ckpt,
+                    logger,
+                    checkpointer,
                     saved_step,
                     stop_on_nonfinite=stop_on_nonfinite,
                     force=True,
                 )
         return state
-
-
-def _check_train_arguments(num_steps: int, eval_every: int) -> None:
-    """Refuse the arguments of `Trainer.train` that no run can use.
-
-    **Raises:**
-
-    `ValueError` for a negative `num_steps` or an `eval_every` below 1."""
-    if num_steps < 0:
-        raise ValueError(f"num_steps must be non-negative, got {num_steps}.")
-    if eval_every < 1:
-        raise ValueError(f"eval_every must be at least 1, got {eval_every}.")
 
 
 def _evaluate_and_save(

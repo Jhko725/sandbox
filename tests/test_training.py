@@ -2,22 +2,22 @@
 """The trainer and its service modules: loggers, the checkpointer, the schedule and the
 evaluator.
 
-The trainer: a linear neural ODE fitted to exact solutions of a linear system
-converging with every step logged, two runs giving the same state, a leaf outside
-`is_trainable` staying fixed, the loop stopping when the batches end and evaluating
-every `eval_every` steps, a float32 batch refused, a non-finite validation metric
-stopping the run before that state is checkpointed, the final step checkpointed
-whatever the save policy, and a schedule with other names than the loss refused. The
-loggers: `DelayedLogger` forwarding one call late and flushing on ``close``, and
-`PrintLogger` thinning and formatting. The checkpointer: an Orbax round trip of a small
-state with the best and the latest step kept, `best_step` reading the best step from
-the directory, and a missing metric raising `KeyError`. The schedule: `Constant`
-returning its mapping at every step with no state. The evaluator: the trajectory loss
-of a zero vector field as zero on constant data and as the mean of the squared offset
-on offset data, the same trajectory loss for a loss whose own trajectory term counts
-the neighbors, two calls agreeing, each metric weighted by the valid centers of each
-batch, the trajectory loss weighted by all centers of each batch whatever their
-validity, and a term named as an evaluator metric refused.
+The trainer: a linear neural ODE fitted to exact solutions of a linear system converging
+with every step logged, two runs giving the same state, a leaf outside `is_trainable`
+staying fixed, the loop stopping when the batches end and evaluating every `eval_every`
+steps, `num_steps` as the final step of a resumed state, a non-finite validation metric
+stopping the run before that state is checkpointed, the final step checkpointed whatever
+the save policy, and a schedule with other names than the loss refused. The loggers:
+`DelayedLogger` forwarding one call late and flushing on ``close``, and `PrintLogger`
+thinning and formatting. The checkpointer: an Orbax round trip of a small state with the
+best and the latest step kept, `best_step` reading the best step from the stored
+metrics, and a missing metric raising `KeyError`. The schedule: `Constant` returning its
+mapping at every step with no state. The evaluator: the trajectory loss of a zero vector
+field as zero on constant data and as the mean of the squared offset on offset data, the
+same trajectory loss for a loss whose own trajectory term counts the neighbors, two
+calls agreeing, each metric weighted by the valid centers of each batch, the trajectory
+loss weighted by all centers of each batch whatever their validity, and a term named as
+an evaluator metric refused.
 """
 
 import io
@@ -83,9 +83,7 @@ def kept_steps(
         return checkpointer.steps, checkpointer.best_step()
 
 
-def linear_system_batches(
-    num_batches: int, *, seed: int, dtype: type = np.float64
-) -> list[Batch]:
+def linear_system_batches(num_batches: int, *, seed: int) -> list[Batch]:
     """Batches of exact solutions of `x' = A x` for `_SYSTEM_MATRIX`, without
     neighbors.
 
@@ -97,7 +95,6 @@ def linear_system_batches(
 
     - `num_batches`: the number of batches.
     - `seed`: the seed of the generator that draws the initial states.
-    - `dtype`: the dtype of the times and the centers.
 
     **Returns:**
 
@@ -113,8 +110,8 @@ def linear_system_batches(
         centers = np.einsum("tij,bj->bti", propagators, x0s)
         ts = np.tile(_SEGMENT_TIMES, (_CENTERS_PER_BATCH, 1))
         batch = Batch(
-            ts=jnp.asarray(ts, dtype=dtype),
-            centers=jnp.asarray(centers, dtype=dtype),
+            ts=jnp.asarray(ts),
+            centers=jnp.asarray(centers),
             neighbors=None,
             valid=jnp.ones(_CENTERS_PER_BATCH, dtype=bool),
         )
@@ -304,7 +301,7 @@ def test_loop_stops_when_the_batches_end_and_evaluates_on_schedule():
         return {"val/trajectory_loss": 0.5}
 
     logger = ListLogger()
-    with pytest.warns(UserWarning, match="ended after 7 of 100"):
+    with pytest.warns(UserWarning, match="ended at step 7 of 100"):
         state = Trainer(optax.adam(0.05), trajectory_loss()).train(
             zero_model(),
             linear_system_batches(7, seed=2),
@@ -321,15 +318,20 @@ def test_loop_stops_when_the_batches_end_and_evaluates_on_schedule():
     assert steps == [3, 6, 7]
 
 
-def test_a_float32_batch_raises():
-    """A batch whose centers are float32 raises `TypeError` naming the dtype."""
+def test_num_steps_is_the_final_step_of_a_resumed_state():
+    """A state at step 2 trained to ``num_steps=4`` takes two steps and equals an
+    uninterrupted run of four; at step 4 it is returned without reading a batch; and
+    ``num_steps=3`` raises `ValueError`, since the state is past it."""
+    batches = linear_system_batches(4, seed=3)
     trainer = Trainer(optax.adam(0.05), trajectory_loss())
-    with pytest.raises(TypeError, match="float32"):
-        trainer.train(
-            zero_model(),
-            linear_system_batches(1, seed=3, dtype=np.float32),
-            num_steps=1,
-        )
+    whole = trainer.train(zero_model(), batches, num_steps=4)
+    half = trainer.train(zero_model(), batches[:2], num_steps=2)
+    resumed = trainer.train(half, batches[2:], num_steps=4)
+    assert int(resumed.step) == 4
+    assert eqx.tree_equal(resumed, whole)
+    assert trainer.train(resumed, iter(()), num_steps=4) is resumed
+    with pytest.raises(ValueError, match="past num_steps=3"):
+        trainer.train(resumed, batches, num_steps=3)
 
 
 def test_a_nonfinite_validation_metric_stops_the_run_before_saving():

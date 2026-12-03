@@ -270,3 +270,4 @@ ICML, Joon also decides here whether WP-NODE is ported as a further baseline.
 | 2026-12-02 | `runner` | Unit 6: `Run`, `Experiment`, `run_keys`, `load_run` and `load_model`; the configuration tree `configs/` and `scripts/train.py`; `scripts/training/` deleted | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
 | 2026-12-02 | `runner` | Unit 7: the documents of the branch, with ADR-0006 new and ADR-0004 and ADR-0005 amended | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
 | 2026-12-03 | `runner` | Round 2: `best_step` from the metrics that Orbax stores, `RunKeys.from_seed`, and class-level annotations of the loggers and the checkpointer | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
+| 2026-12-03 | `runner` | Round 2: `Trainer.train` ends at `num_steps`; the defaults `NullLogger()` and `NullCheckpointer()`; the dtype check of the batch deleted | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |

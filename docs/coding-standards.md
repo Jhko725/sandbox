@@ -78,8 +78,9 @@ section 5).
   never a `jax.Array`. A static field never holds an array. A frozen dataclass may hold
   an `eqx.Module` whose leaves are NumPy arrays.
 - **R3. Nothing JAX-related runs at import or at construction.**
-- **R4. float64 throughout.** Library drivers raise when `jax_enable_x64` is off;
-  notebooks and scripts enable it at the top.
+- **R4. float64 throughout.** The functions that take stored data in, `DatasetView` and
+  the neighbor selection, raise when `jax_enable_x64` is off; notebooks and scripts
+  enable it at the top.
 - **R5. Copied files name their source.** A file copied from a reference repository
   opens with one comment line giving the repository, the path, and the commit.
 - **R6. The strict checks apply to listed clean paths.** The list is the `clean` list
