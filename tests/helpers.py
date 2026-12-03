@@ -88,6 +88,13 @@ TOL: dict[str, float] = {
     # two linear fields, and of their flows over one step at SOLVER["tight_bounded"],
     # against the closed forms written with SciPy's `expm`.
     "linear_metric": 1e-8,
+    # In standard errors of a Monte Carlo mean (dimensionless): the Gaussian-mixture KL
+    # divergence against its closed form, two-sided, false alarm about 6e-5 (plan of
+    # evaluation, item 4.3).
+    "kl_sampling_sigmas": 4.0,
+    # Absolute, in the units of a KL divergence (nats): the divergence of a sample with
+    # itself against 0, equal up to float64 rounding.
+    "kl_self": 1e-12,
 }
 
 # Solver settings of the tests, each with what it is for.

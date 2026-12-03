@@ -1,9 +1,16 @@
-"""Distances between two empirical distributions given by samples."""
+"""Distances between two empirical distributions given by samples.
+
+`gaussian_mixture_kl_divergence` follows the four stages of
+`docs/design/kl-divergence.md` § 3: drawing points from the mixture of `p`, evaluating
+the two log densities, flooring the density of `q`, and averaging the log ratio.
+"""
+
+import math
 
 import jax
 import jax.numpy as jnp
 import ott
-from jaxtyping import Array, Float
+from jaxtyping import Array, Float, PRNGKeyArray
 
 
 @jax.jit
@@ -120,3 +127,71 @@ def sinkhorn(
         relative_epsilon="std",
         solve_kwargs={"lse_mode": True, "max_iterations": 2000, "threshold": 0.001},
     )[0]
+
+
+def _log_mixture_density(
+    z: Float[Array, " dim"],
+    centers: Float[Array, "num_centers dim"],
+    variance: float | Float[Array, ""],
+) -> Float[Array, ""]:
+    """The logarithm of the density at `z` of the mixture of isotropic Gaussians of
+    variance `variance`, one of uniform weight at each row of `centers`."""
+    num_centers, dim = centers.shape
+    squared_distances = jnp.sum((z - centers) ** 2, axis=-1)
+    return (
+        jax.scipy.special.logsumexp(-squared_distances / (2 * variance))
+        - math.log(num_centers)
+        - dim / 2 * jnp.log(2 * jnp.pi * variance)
+    )
+
+
+def gaussian_mixture_kl_divergence(
+    p: Float[Array, "num_p dim"],
+    q: Float[Array, "num_q dim"],
+    key: PRNGKeyArray,
+    *,
+    num_samples: int,
+    variance: float | Float[Array, ""],
+    floor: float | Float[Array, ""],
+) -> Float[Array, ""]:
+    """The Monte Carlo estimate of the KL divergence of the Gaussian mixture of `q` from
+    that of `p`, as `estimate_kl_divergence` of dysts computes it.
+
+    Each sample becomes a mixture with one isotropic Gaussian of covariance
+    `variance * I` and uniform weight at each point. The estimate is the mean, over
+    `num_samples` points drawn from the mixture of `p`, of `log p - max(log q,
+    log(floor))`, in nats. The port is of `dysts/metrics.py`, lines 639-764, at commit
+    `ee0a0e04a4a577773eb59f2e561e50950dead9c1` of dysts (Gilpin 2026), whose docstring
+    cites Hess et al. 2023. It differs from dysts in two ways: the draws follow `key`,
+    and the densities are evaluated in the log domain with `logsumexp`, so they do not
+    underflow far from the samples. The derivation, the floor in the log domain and the
+    bounds are in `docs/design/kl-divergence.md`.
+
+    The points are processed one at a time, so the memory is that of one point against
+    both samples. The function carries no jit: a caller that jits it marks
+    `num_samples` static, since it sets a shape.
+
+    **Arguments:**
+
+    - `p`: the first sample, one point per row; the points are drawn from its mixture.
+    - `q`: the second sample, one point per row, of the dimension of `p`.
+    - `key`: the PRNG key of the draws.
+    - `num_samples`: the number of points drawn from the mixture of `p`.
+    - `variance`: the variance of each Gaussian component, not its standard deviation.
+    - `floor`: the density below which the density of the mixture of `q` is raised.
+
+    **Returns:**
+
+    The estimated KL divergence.
+    """
+    component_key, normal_key = jax.random.split(key)
+    components = jax.random.randint(component_key, (num_samples,), 0, p.shape[0])
+    noise = jax.random.normal(normal_key, (num_samples, p.shape[1]), dtype=p.dtype)
+    points = p[components] + jnp.sqrt(variance) * noise
+
+    def log_ratio(z: Float[Array, " dim"]) -> Float[Array, ""]:
+        log_p = _log_mixture_density(z, p, variance)
+        log_q = _log_mixture_density(z, q, variance)
+        return log_p - jnp.maximum(log_q, jnp.log(floor))
+
+    return jnp.mean(jax.lax.map(log_ratio, points))

@@ -31,7 +31,9 @@ frontmatter every document opens with and what its status means are in
 
 ## Design documents (`design/`)
 
-None yet.
+| Document | Kind | Status | What it answers |
+|---|---|---|---|
+| [`design/kl-divergence.md`](design/kl-divergence.md) | method | tentative | how the KL divergence of dysts between two samples of states is estimated in JAX, with a key and log-domain densities |
 
 ## Decision records (`decisions/`)
 

@@ -1,4 +1,5 @@
 from .measure_distances import (
+    gaussian_mixture_kl_divergence as gaussian_mixture_kl_divergence,
     maximum_mean_discrepancy as maximum_mean_discrepancy,
     sinkhorn as sinkhorn,
     sinkhorn_divergence as sinkhorn_divergence,

@@ -1,7 +1,7 @@
 ---
 type: reference
 status: current
-updated: 2026-12-01
+updated: 2026-12-03
 ---
 
 # References
@@ -20,7 +20,9 @@ key in bold, followed by the reference and its DOI or URL.
 - **Dai et al. 2017** — Wenlin Dai, Tiejun Tong and Lixing Zhu (2017). On the choice of difference sequence in a unified framework for variance estimation in nonparametric regression. *Statistical Science*, 32, 455--468. <https://doi.org/10.1214/17-sts613>
 - **Diks 1996** — C. Diks (1996). Estimating invariants of noisy attractors. *Physical Review E*, 53, R4263--R4266. <https://doi.org/10.1103/PhysRevE.53.R4263>
 - **Gasser et al. 1986** — Theo Gasser, Lothar Sroka and Christine Jennen-Steinmetz (1986). Residual variance and residual pattern in nonlinear regression. *Biometrika*, 73, 625--633. <https://doi.org/10.1093/biomet/73.3.625>
+- **Gilpin 2026** — William Gilpin (2026). dysts: Analyze hundreds of chaotic systems. *GitHub*. <https://github.com/GilpinLab/dysts/tree/ee0a0e04a4a577773eb59f2e561e50950dead9c1> Commit ee0a0e0 of 2026-11-09; the file dysts/metrics.py.
 - **Hampel 1974** — Frank R. Hampel (1974). The influence curve and its role in robust estimation. *Journal of the American Statistical Association*, 69, 383--393. <https://doi.org/10.1080/01621459.1974.10482962>
+- **Hess et al. 2023** — Florian Hess, Zahra Monfared, Manuel Brenner and Daniel Durstewitz (2023). Generalized Teacher Forcing for Learning Chaotic Dynamics. *Proceedings of the 40th International Conference on Machine Learning*, 202, 13017--13049. <https://proceedings.mlr.press/v202/hess23a.html>
 - **Laplace 1816** — Pierre-Simon Laplace (1816). Théorie analytique des probabilités. Premier supplément. *Mme Courcier, Paris*.
 - **Li et al. 2005** — Yuxia Li, Wallace K. S. Tang and Guanrong Chen (2005). Generating hyperchaos via state feedback control. *International Journal of Bifurcation and Chaos*, 15, 3367--3375. <https://doi.org/10.1142/S0218127405013988>
 - **Lorenz 1963** — Edward N. Lorenz (1963). Deterministic nonperiodic flow. *Journal of the Atmospheric Sciences*, 20, 130--141. <https://doi.org/10.1175/1520-0469(1963)020<0130:DNF>2.0.CO;2>
