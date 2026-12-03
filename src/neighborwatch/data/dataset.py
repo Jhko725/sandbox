@@ -108,12 +108,6 @@ class TimeSeriesDataset:
         """The shared times and the states of trajectory `index`."""
         return self.t, self.u[index]
 
-    def downsample(self, downsample_factor: int) -> "TimeSeriesDataset":
-        """Every `downsample_factor`-th time point of each trajectory."""
-        return replace(
-            self, t=self.t[::downsample_factor], u=self.u[:, ::downsample_factor]
-        )
-
     def to_hdf5(self, filepath: str | Path) -> None:
         """Write the dataset to `filepath` in the layout that `from_hdf5` reads.
 

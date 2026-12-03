@@ -1,7 +1,7 @@
 ---
 type: paper
 status: current
-updated: 2026-12-01
+updated: 2026-12-03
 sources:
   - "Project file ICLR2027 submission.pdf"
   - "docs/paper-map.md of the branch docs-conventions at 5b78193"
@@ -34,7 +34,7 @@ row is `planned`.
 | Fig. 2 | — | `notebooks/evaluation/<system>_eval.ipynb` ? | `data=*`, all methods; runs ? | — | planned |
 | Fig. 3 | — | `notebooks/evaluation/long_term.ipynb` ? | ? | — | planned |
 | Fig. 4 | — | `notebooks/evaluation/jacobian_error.ipynb` ? | ? | — | planned |
-| Fig. 5 | — | `notebooks/evaluation/lyapunov_exponents.ipynb`, `scripts/analysis_lyapunov.py` | `configs_analysis/config_lyapunov.yaml`; runs ? | — | planned |
+| Fig. 5 | — | `notebooks/evaluation/lyapunov_exponents.ipynb`, `scripts/evaluate.py` with the metric `lyapunov_error` | `configs/evaluate.yaml`; runs ? | — | planned |
 | Table 1 | — | `notebooks/evaluation/hyperchen05_eval.ipynb` ? | `data=hyperchen05`; runs ? | — | planned |
 | Fig. 6 | — | `notebooks/evaluation/sweep.ipynb` ? | `method=dyslim` multirun; runs ? | — | planned |
 | Fig. 7 | — | `notebooks/evaluation/hyperparameter_selection.ipynb` ? | `method=neighborhood` multirun over `num_neighbors` and `weight`; runs ? | — | planned |
@@ -48,7 +48,7 @@ row is `planned`.
 | Table 8 | — | `notebooks/analysis/tangent_evolution.ipynb` ? | — | — | planned |
 | Table 9 | — | NeurIPS-round benchmark script ? | synthetic point clouds | — | planned |
 | Table 10 | — | wandb | all runs ? | — | planned |
-| Table 11 | — | `notebooks/evaluation/sinkhorn.ipynb`, `scripts/analysis_sinkhorn.py` | `configs_analysis/config_sinkhorn.yaml`; runs ? | — | planned |
+| Table 11 | — | `notebooks/evaluation/sinkhorn.ipynb`, `scripts/evaluate.py` with the metric `sinkhorn` | `configs/evaluate.yaml`; runs ? | — | planned |
 
 ## 3. Equations
 

@@ -77,8 +77,6 @@ src/neighborwatch/
 │                     provenance (run_metadata, git_state) · instantiate
 │                     (instantiate) · logging (build_logger) · seeds (RunKeys)
 ├── utils/            array · tree · hashing (hash_arrays)
-├── io.py             load a model from a checkpoint of the old trainer (load_model,
-│                     load_experiment); the branch `evaluation` deletes it
 ├── custom_types.py
 └── plotting/         axes_setters, custom_types
     ├── plots/        line and band, violin, comparison, scatter
@@ -87,7 +85,8 @@ src/neighborwatch/
 scripts/
 ├── data_generation/generate_ode_data.py   Hydra; configs/system/
 ├── train.py                               Hydra; the tree configs/ at the root
-├── analysis_lyapunov.py, analysis_sinkhorn.py   configs_analysis/
+├── evaluate.py                            Hydra; configs/evaluate.yaml, one run
+├── collect.py                             collects runs into tables
 ├── checks/                                the check scripts of `prek.toml`
 └── docs/generate_references.py            writes docs/references.md
 

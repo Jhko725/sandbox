@@ -1,7 +1,7 @@
 ---
 type: dataset
 status: current
-updated: 2026-12-02
+updated: 2026-12-03
 sources:
   - "scripts/data_generation/generate_ode_data.py"
   - "scripts/data_generation/configs/config.yaml"
@@ -113,7 +113,6 @@ statistics **[code]**. No other transform is applied before training **[code]**.
   three files may have different sampling intervals **[deduced]** from the script
   before round 2 of `contracts`. The intervals of the stored files are not recorded.
   The script now estimates one period **[code]**.
-- The analysis scripts `scripts/analysis_lyapunov.py` and `scripts/analysis_sinkhorn.py`
-  read other files, `./data/lorenz63_large.hdf5` and `./data/lorenz63_large_test.hdf5`
-  (`scripts/configs_analysis/data/lorenz63.yaml`) **[code]**, whose origin is not
-  recorded in the repository.
+- The analysis scripts that `scripts/evaluate.py` replaced read other files,
+  `./data/lorenz63_large.hdf5` and `./data/lorenz63_large_test.hdf5`, whose origin is
+  not recorded in the repository.

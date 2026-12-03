@@ -75,8 +75,8 @@ The other rules (R2 to R12) and the checks that enforce them are in
   scripts enable `jax_enable_x64` at the top.
 - Experiments are Hydra scripts under `scripts/`: `data_generation/generate_ode_data.py`
   (configurations in `system/`), `train.py` (the tree `configs/` at the repository root, with the groups `data/`,
-  `model/`, `method/`, `training/` and `launcher/`), and `analysis_*.py` with
-  `configs_analysis/`. Trained runs land under `results/`, which git ignores.
+  `model/`, `method/`, `training/` and `launcher/`), `evaluate.py` with
+  `configs/evaluate.yaml`, and `collect.py`. Trained runs land under `results/`, which git ignores.
 - The tag `iclr2027-submission` at `3b12b0d` keeps the state behind the withdrawn ICLR
   submission, in which the notebooks ran.
 - Every command is a recipe in the `justfile` (`uv run just --list`), and CI runs the
