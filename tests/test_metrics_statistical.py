@@ -1,11 +1,16 @@
-"""The Gaussian filter behind the smoothed power spectrum, and the standardized power
-spectrum."""
+"""The Gaussian filter behind the smoothed power spectrum, the standardized power
+spectrum, and the Hellinger distance of a distribution with itself."""
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 import scipy.ndimage as scimage
-from neighborwatch.metrics.statistical import gaussian_filter1d, power_spectrum1d
+from helpers import TOL
+from neighborwatch.metrics.statistical import (
+    gaussian_filter1d,
+    hellinger_distance,
+    power_spectrum1d,
+)
 from scipy.signal import square
 
 
@@ -33,3 +38,17 @@ def test_standardized_power_spectrum_ignores_an_offset():
     # zero-frequency power in the same units.
     assert spectrum[0] < 1e-12
     assert np.argmax(spectrum) == 5
+
+
+def test_hellinger_distance_of_a_distribution_with_itself():
+    """The Hellinger distance of the uniform distribution on 9 points with itself is
+    finite and near 0.
+
+    In float64 the nine weights `1/9` sum to `1 + 2.2e-16`, so the argument of the
+    outer square root is `-2.2e-16`, which gives NaN unless it is clamped at 0.
+    """
+    p = jnp.full(9, 1.0 / 9)
+    assert float(1 - jnp.sum(jnp.sqrt(p * p))) < 0
+    distance = float(hellinger_distance(p, p))
+    assert np.isfinite(distance)
+    assert distance < TOL["hellinger_self"]

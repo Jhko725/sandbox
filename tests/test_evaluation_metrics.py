@@ -1,6 +1,7 @@
 """The metrics of an evaluation: the valid prediction time on hand-built arrays, the
 five metrics of the true system and of linear fields, the standardized Jacobian of the
-reference, and the contract of `evaluate_model`."""
+reference, the contract of `evaluate_model`, the long run and its four metrics, and the
+Lyapunov error."""
 
 import json
 from copy import replace
@@ -23,6 +24,7 @@ from helpers import (
 )
 from jaxtyping import Array, Float
 from neighborwatch.analysis.jacobian import jacobian
+from neighborwatch.analysis.lyapunov import calculate_lyapunov
 from neighborwatch.continuous import Lorenz63
 from neighborwatch.data.dataset import LyapunovSettings, TimeSeriesDataset
 from neighborwatch.data.view import DatasetView
@@ -33,6 +35,13 @@ from neighborwatch.evaluation import (
     EvaluationReference,
     FlowMapJacobianError,
     JacobianError,
+    KLDivergence,
+    long_run,
+    LongRunSettings,
+    LyapunovError,
+    MaximumMeanDiscrepancy,
+    SinkhornDivergence,
+    SpectralHellinger,
     ValidPredictionTime,
     VectorFieldError,
 )
@@ -312,3 +321,224 @@ def test_evaluate_model_rejects_two_metrics_of_one_name(
             cast(list[AbstractMetric], [CosineSimilarity(), CosineSimilarity()]),
             batch_size=None,
         )
+
+
+# A long run of 4 Lyapunov times of `_LORENZ63_LYAPUNOVS` at the step 0.01 of the test
+# data: 442 steps on each of 4 trajectories, of which the last 221 times of each, 884
+# states, are pooled, room for two disjoint samples of 200.
+_LONG_RUN = LongRunSettings(
+    lyapunov_times=4.0, num_samples=200, discard_fraction=0.5, seed=0
+)
+
+
+def _long_run_metrics() -> list[AbstractMetric]:
+    """The four metrics of the long run, with small settings."""
+    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
+    return cast(
+        list[AbstractMetric],
+        [
+            SinkhornDivergence(),
+            MaximumMeanDiscrepancy(bandwidth=(0.2, 0.5, 0.9, 1.3)),
+            KLDivergence(key=jax.random.key(2), num_samples=100),
+            SpectralHellinger(),
+        ],
+    )
+
+
+@pytest.fixture(scope="module")
+def lorenz63_long_run_reference(
+    lorenz63_reference: EvaluationReference,
+) -> EvaluationReference:
+    """`lorenz63_reference` with the long run of `_LONG_RUN`."""
+    return lorenz63_reference.with_long_run(_LONG_RUN, batch_size=None)
+
+
+@pytest.mark.slow
+def test_long_run_samples(
+    lorenz63_reference: EvaluationReference,
+    lorenz63_long_run_reference: EvaluationReference,
+):
+    """The sample of the long run holds `num_samples` distinct states, each a state of
+    the pooled times after the discarded part and none of the discarded part; one seed
+    gives the same samples twice; and the baseline sample shares no state with it."""
+    reference_run = lorenz63_long_run_reference.long_run
+    assert reference_run is not None
+    run = reference_run.run
+    first_kept = int(np.ceil(_LONG_RUN.discard_fraction * run.t.shape[0]))
+    kept = run.states[:, first_kept:].reshape(-1, 3)
+    discarded = run.states[:, :first_kept].reshape(-1, 3)
+
+    def rows_in(rows: np.ndarray, pool: np.ndarray) -> np.ndarray:
+        """Whether each row of `rows` is a row of `pool`."""
+        return np.any(np.all(rows[:, None] == pool[None], axis=-1), axis=-1)
+
+    assert run.samples.shape == (_LONG_RUN.num_samples, 3)
+    assert np.unique(run.samples, axis=0).shape[0] == _LONG_RUN.num_samples
+    assert np.all(rows_in(run.samples, kept))
+    assert not np.any(rows_in(run.samples, discarded))
+    assert reference_run.baseline_samples.shape == (_LONG_RUN.num_samples, 3)
+    assert np.all(rows_in(reference_run.baseline_samples, kept))
+    assert not np.any(rows_in(reference_run.baseline_samples, run.samples))
+
+    again = lorenz63_reference.with_long_run(_LONG_RUN, batch_size=None).long_run
+    assert again is not None
+    np.testing.assert_array_equal(again.run.samples, run.samples)
+    np.testing.assert_array_equal(
+        again.baseline_samples, reference_run.baseline_samples
+    )
+
+
+@pytest.mark.slow
+def test_true_system_long_run_metrics(
+    lorenz63_long_run_reference: EvaluationReference,
+):
+    """The true system, as a model solved with the reference's solver, has the true
+    long run's samples, so the Sinkhorn divergence, the MMD, the KL divergence and the
+    spectral Hellinger distance are 0; each baseline is positive.
+
+    The Sinkhorn divergence of a sample with itself is the residual of the solver's
+    convergence threshold, so it is checked against its own tolerance and against its
+    baseline; the Hellinger distance is 0 up to rounding under a square root.
+    """
+    reference = lorenz63_long_run_reference
+    assert reference.long_run is not None
+    model = field_model(reference.system, reference.solver)
+
+    modeled = long_run(model, reference, batch_size=None)
+    result = evaluate_model(model, reference, _long_run_metrics(), batch_size=None)
+
+    np.testing.assert_allclose(
+        modeled.samples,
+        reference.long_run.run.samples,
+        rtol=0,
+        atol=TOL["true_system_distribution"],
+    )
+    for name in ("mmd", "kl_divergence"):
+        assert abs(float(result[name])) < TOL["true_system_distribution"], name
+    sinkhorn = abs(float(result["sinkhorn"]))
+    assert sinkhorn < TOL["true_system_sinkhorn"]
+    assert sinkhorn < TOL["sinkhorn_baseline_ratio"] * float(
+        result["sinkhorn_baseline"]
+    )
+    assert 0 <= float(result["spectral_hellinger"]) < TOL["hellinger_self"]
+    for name in ("sinkhorn", "mmd", "kl_divergence"):
+        assert float(result[f"{name}_baseline"]) > 0, name
+    assert "spectral_hellinger_baseline" not in result
+
+
+@pytest.mark.slow
+def test_evaluate_model_solves_the_long_run_once(
+    lorenz63_long_run_reference: EvaluationReference,
+):
+    """For the four metrics of the long run, a model's long run runs once: one
+    `predict` per trajectory."""
+    calls = _CallCount()
+    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
+    model = cast(
+        _PersistenceModel, _PersistenceModel(calls=calls, dim=3, context_length=1)
+    )
+
+    result = evaluate_model(
+        model, lorenz63_long_run_reference, _long_run_metrics(), batch_size=None
+    )
+    jax.effects_barrier()
+
+    assert calls.count == lorenz63_long_run_reference.clean.shape[0]
+    assert list(result["seconds"].metric.values) == [
+        "sinkhorn",
+        "mmd",
+        "kl_divergence",
+        "spectral_hellinger",
+    ]
+
+
+def test_evaluate_model_needs_the_long_run_of_the_reference(
+    lorenz63_reference: EvaluationReference,
+):
+    """A metric of the long run raises when the reference holds no long run."""
+    model = field_model(lorenz63_reference.system, SOLVER["tight_bounded"])
+    with pytest.raises(ValueError, match="with_long_run"):
+        evaluate_model(
+            model,
+            lorenz63_reference,
+            # The cast is type-level only: ty reads equinox's metaclass as returning
+            # `Module`.
+            cast(list[AbstractMetric], [SinkhornDivergence()]),
+            batch_size=None,
+        )
+
+
+def test_lyapunov_error_of_linear_field():
+    """For the symmetric diagonal field `x' = diag(-1.0, 0.3, -0.4) x`, the model's
+    spectrum is the eigenvalues in decreasing order, and the Lyapunov error against a
+    reference that stores them is below `TOL["lyapunov_solve"]`.
+
+    With a diagonal matrix the leading minors of the eigenvectors are 1, so the bound
+    of `test_lyapunov_gr_of_linear_field` in `tests/test_lyapunov.py` is the solver's
+    term alone. The diagonal is not in decreasing order, so the spectrum comes out of
+    the Gram-Schmidt steps in the order of the columns and the metric must sort it. The
+    states are at the origin, which a linear field never leaves, as in that test.
+    """
+    diagonal = np.array([-1.0, 0.3, -0.4])
+    eigenvalues = np.sort(diagonal)[::-1]
+    t = np.arange(3) * 0.2
+    dataset = TimeSeriesDataset(
+        t=t,
+        u=np.zeros((2, 3, 3)),
+        period=None,
+        lyapunovs=eigenvalues,
+        lyapunov_settings=LyapunovSettings(t_max=20.0, dt=0.2, rtol=1e-12, atol=1e-12),
+    )
+    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
+    identity = cast(
+        Standardization,
+        Standardization(mean=np.zeros(3), scale=np.ones(3), source="identity"),
+    )
+    view = DatasetView(
+        dataset=dataset,
+        standardization=identity,
+        num_trajectories=None,
+        noise_level=0.0,
+        noise_seed=0,
+    )
+    field = _linear_field(jnp.diag(jnp.asarray(diagonal)))
+    reference = EvaluationReference.build(view, field, SOLVER["tight"])
+    model = field_model(field, SOLVER["tight"])
+    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
+    metrics = cast(list[AbstractMetric], [LyapunovError(batch_size=None)])
+
+    result = evaluate_model(model, reference, metrics, batch_size=None)
+
+    np.testing.assert_allclose(
+        result["lyapunov_error_model"],
+        eigenvalues,
+        rtol=0,
+        atol=TOL["lyapunov_solve"],
+    )
+    assert float(result["lyapunov_error"]) < TOL["lyapunov_solve"]
+
+
+@pytest.mark.slow
+def test_lyapunov_error_of_true_system(lorenz63_reference: EvaluationReference):
+    """With the true Lorenz63 system as the model and a stored spectrum computed by
+    `calculate_lyapunov` with the stored settings `t_max=20`, `dt=0.2`, the Lyapunov
+    error is 0: the metric passes the stored settings to the same call."""
+    settings = LyapunovSettings(t_max=20.0, dt=0.2, rtol=1e-8, atol=1e-10)
+    solver = replace(lorenz63_reference.solver, rtol=settings.rtol, atol=settings.atol)
+    stored = calculate_lyapunov(
+        lorenz63_reference.system,
+        jnp.arange(0.0, settings.t_max, settings.dt),
+        jnp.asarray(lorenz63_reference.clean[:, 0]),
+        solver,
+        batch_size=None,
+    )
+    reference = replace(
+        lorenz63_reference, lyapunovs=np.asarray(stored), lyapunov_settings=settings
+    )
+    model = field_model(reference.system, SOLVER["tight_bounded"])
+    # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
+    metrics = cast(list[AbstractMetric], [LyapunovError(batch_size=None)])
+
+    result = evaluate_model(model, reference, metrics, batch_size=None)
+
+    assert float(result["lyapunov_error"]) < TOL["true_system_lyapunov"]

@@ -95,6 +95,27 @@ TOL: dict[str, float] = {
     # Absolute, in the units of a KL divergence (nats): the divergence of a sample with
     # itself against 0, equal up to float64 rounding.
     "kl_self": 1e-12,
+    # Absolute, in the units of each distance (dimensionless for the MMD, nats for the
+    # KL divergence): the long run of the true system as a model against the same run,
+    # whose samples are equal, so each distance is 0 up to float64 rounding (plan of
+    # evaluation, section 6.5).
+    "true_system_distribution": 1e-8,
+    # Absolute, in the units of the Sinkhorn divergence (state squared): the divergence
+    # of a sample with itself is not 0 but the residual of ott-jax's convergence
+    # threshold 0.001 in `metrics.sinkhorn`, measured at about 4e-8.
+    "true_system_sinkhorn": 1e-6,
+    # Ratio of the Sinkhorn divergence of the true system as a model to its baseline
+    # (dimensionless): below it, the divergence reads as 0 beside the value of two
+    # disjoint samples of the true run.
+    "sinkhorn_baseline_ratio": 1e-3,
+    # Absolute, in the units of a Hellinger distance (dimensionless): a distribution, or
+    # a power spectrum, against itself. Rounding of order 1e-16 in `1 - sum(...)` comes
+    # out of the square root as 1e-8, so the bound sits above it.
+    "hellinger_self": 1e-6,
+    # Absolute, in the units of a Lyapunov exponent (one over time): the spectrum of the
+    # true system as a model against the spectrum of the same call on the system,
+    # equal up to float64 rounding.
+    "true_system_lyapunov": 1e-10,
 }
 
 # Solver settings of the tests, each with what it is for.

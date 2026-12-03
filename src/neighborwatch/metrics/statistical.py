@@ -90,6 +90,11 @@ def hellinger_distance(
     """The Hellinger distance ``sqrt(1 - sum(sqrt(p * q)))`` of two discrete
     distributions.
 
+    The argument of the outer square root is clamped at 0: rounding can make the sum
+    of a normalized distribution against itself exceed 1 by an ulp, as the nine
+    weights `1/9` do in float64, and the square root of the negative remainder would
+    be NaN.
+
     **Arguments:**
 
     - `p`: the first distribution, nonnegative and summing to 1.
@@ -99,7 +104,7 @@ def hellinger_distance(
 
     The Hellinger distance.
     """
-    return jnp.sqrt(1 - jnp.sum(jnp.sqrt(p * q)))
+    return jnp.sqrt(jnp.maximum(1 - jnp.sum(jnp.sqrt(p * q)), 0))
 
 
 def mean_spectral_hellinger_distance(

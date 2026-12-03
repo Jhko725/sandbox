@@ -1,6 +1,13 @@
 """The evaluation of a model: the metric contract, the reference, the shared rollouts
 and the metrics."""
 
+from .distribution import (
+    KLDivergence as KLDivergence,
+    MaximumMeanDiscrepancy as MaximumMeanDiscrepancy,
+    SinkhornDivergence as SinkhornDivergence,
+    SpectralHellinger as SpectralHellinger,
+)
+from .lyapunov import LyapunovError as LyapunovError
 from .metric import (
     AbstractMetric as AbstractMetric,
     evaluate_model as evaluate_model,
@@ -12,5 +19,10 @@ from .pointwise import (
     ValidPredictionTime as ValidPredictionTime,
     VectorFieldError as VectorFieldError,
 )
-from .reference import EvaluationReference as EvaluationReference
-from .rollouts import forecast as forecast, Rollouts as Rollouts
+from .reference import (
+    EvaluationReference as EvaluationReference,
+    LongRun as LongRun,
+    LongRunSettings as LongRunSettings,
+    ReferenceLongRun as ReferenceLongRun,
+)
+from .rollouts import forecast as forecast, long_run as long_run, Rollouts as Rollouts

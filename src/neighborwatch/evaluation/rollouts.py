@@ -10,7 +10,7 @@ import numpy as np
 from jaxtyping import Array, Float
 
 from ..models import AbstractDynamicsModel
-from .reference import EvaluationReference
+from .reference import EvaluationReference, LongRun
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -25,11 +25,13 @@ class Rollouts:
     - `forecast`: the model's prediction from the first clean state of each test
         trajectory at the later times of `EvaluationReference.t`, or `None` when no
         metric needs it.
-    - `long_run`: `None`; a later unit of the branch `evaluation` adds the long run.
+    - `long_run`: the model's long run, from the first clean state of each test
+        trajectory at the times of the reference's long run, or `None` when no metric
+        needs it.
     """
 
     forecast: Float[np.ndarray, "trajectories forecast_time dim"] | None
-    long_run: None = None
+    long_run: LongRun | None
 
 
 def forecast(
@@ -55,7 +57,7 @@ def forecast(
 
     The predicted states of each trajectory at the times `t[1:]`.
     """
-    predicted = _forecast(
+    predicted = _predict_from_first_states(
         model,
         jnp.asarray(reference.t),
         jnp.asarray(reference.clean[:, :1]),
@@ -64,20 +66,62 @@ def forecast(
     return np.asarray(predicted)
 
 
+def long_run(
+    model: AbstractDynamicsModel,
+    reference: EvaluationReference,
+    *,
+    batch_size: int | None,
+) -> LongRun:
+    """The model's long run, alike to the true run of `reference.long_run`.
+
+    The model predicts from the first clean state of each test trajectory, with the
+    context of one state, at the later times of the true run. The sample is that of
+    `LongRun.from_states` with the true run's settings, so it is drawn at the same
+    trajectories and times as the true run's sample.
+
+    **Arguments:**
+
+    - `model`: the model.
+    - `reference`: the reference, whose long run gives the times and the settings.
+    - `batch_size`: as in `forecast`.
+
+    **Returns:**
+
+    The model's long run, its first state the clean state that it starts from.
+
+    **Raises:**
+
+    `ValueError` when the reference holds no long run.
+    """
+    if reference.long_run is None:
+        raise ValueError(
+            "The model's long run follows the reference's; build the reference with "
+            "`EvaluationReference.with_long_run`."
+        )
+    t = reference.long_run.run.t
+    first_states = reference.clean[:, :1]
+    predicted = _predict_from_first_states(
+        model, jnp.asarray(t), jnp.asarray(first_states), batch_size=batch_size
+    )
+    states = np.concatenate((first_states, np.asarray(predicted)), axis=1)
+    return LongRun.from_states(t, states, reference.long_run.settings)
+
+
 @eqx.filter_jit
-def _forecast(
+def _predict_from_first_states(
     model: AbstractDynamicsModel,
     t: Float[Array, " time"],
     initial_states: Float[Array, "trajectories 1 dim"],
     *,
     batch_size: int | None,
 ) -> Float[Array, "trajectories time-1 dim"]:
-    """The predictions of `forecast`, from the arrays of the reference.
+    """The model's prediction from each initial state at `t[0]`, at the times `t[1:]`,
+    which `forecast` and `long_run` solve.
 
     **Arguments:**
 
     - `model`: the model.
-    - `t`: the times of the reference.
+    - `t`: the times; the initial states are at the first.
     - `initial_states`: the first clean state of each trajectory, as a context of one
         row.
     - `batch_size`: as in `forecast`.

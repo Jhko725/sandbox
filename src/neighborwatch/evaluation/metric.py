@@ -14,7 +14,7 @@ import xarray as xr
 
 from ..models import AbstractDynamicsModel
 from .reference import EvaluationReference
-from .rollouts import forecast, Rollouts
+from .rollouts import forecast, long_run, Rollouts
 
 
 class AbstractMetric(eqx.Module):
@@ -78,16 +78,16 @@ def evaluate_model(
     """Every metric of `metrics` that `model` can supply, over rollouts solved once.
 
     A metric whose `required_model_type` the model is not an instance of is skipped,
-    and the skip is recorded. The forecast is solved once when a remaining metric needs
-    it. Each metric's call is timed with `time.perf_counter`, and the results are
-    merged into one dataset.
+    and the skip is recorded. The forecast and the model's long run are each solved
+    once when a remaining metric needs them. Each metric's call is timed with
+    `time.perf_counter`, and the results are merged into one dataset.
 
     **Arguments:**
 
     - `model`: the model.
-    - `reference`: the reference.
+    - `reference`: the reference; with its long run when a metric needs one.
     - `metrics`: the metrics, of distinct names.
-    - `batch_size`: the number of trajectories forecast at once, as in `forecast`.
+    - `batch_size`: the number of trajectories solved at once, as in `forecast`.
 
     **Returns:**
 
@@ -97,8 +97,8 @@ def evaluate_model(
 
     **Raises:**
 
-    `ValueError` when two metrics have one name. `NotImplementedError` when a metric
-    that runs needs the long run, which no rollout supplies yet.
+    `ValueError` when two metrics have one name, or when a metric that runs needs the
+    long run and the reference holds none.
     """
     repeated = [
         name for name, count in Counter(m.name for m in metrics).items() if count > 1
@@ -117,14 +117,17 @@ def evaluate_model(
         if not isinstance(model, metric.required_model_type)
     ]
     running = [m for m in metrics if isinstance(model, m.required_model_type)]
-    if any(m.needs_long_run for m in running):
-        raise NotImplementedError("No rollout supplies the long run yet.")
     rollouts = Rollouts(
         forecast=(
             forecast(model, reference, batch_size=batch_size)
             if any(m.needs_forecast for m in running)
             else None
-        )
+        ),
+        long_run=(
+            long_run(model, reference, batch_size=batch_size)
+            if any(m.needs_long_run for m in running)
+            else None
+        ),
     )
     results = []
     seconds = []
