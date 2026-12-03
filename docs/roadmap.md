@@ -283,3 +283,4 @@ ICML, Joon also decides here whether WP-NODE is ported as a further baseline.
 | 2026-12-03 | `runner` | Round 2: `ty` as the hook `types` at the locked version 1.0.0, with CI running the newest once more | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
 | 2026-12-03 | `runner` | Round 3: row V1 of the verification document moved to after the branch `evaluation` | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
 | 2026-12-03 | `runner` | Round 3: row V1 placed in the branch `evaluation` as step 4, after its first implementation and before its exit check | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
+| 2026-12-03 | `runner` | Round 3: the test of the run keys deleted | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
