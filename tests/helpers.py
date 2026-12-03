@@ -1,14 +1,18 @@
 # From UniversalForceReconstruction tests/helpers.py at b80a341.
 """Shared test helpers: the named tolerances ``TOL``, solver settings ``SOLVER``, the
 linear field and the linear neural ODE that several test files build, the model of a
-given field, the clean Lorenz63 data of the tests, and the training view of a
-dataset."""
+given field, the clean Lorenz63 data of the tests and their files, the training view of
+a dataset, and the small training configuration of ``configs/train.yaml``."""
 
+from copy import replace
+from pathlib import Path
 from typing import cast
 
 import equinox as eqx
+import hydra
 import jax
 import jax.numpy as jnp
+import numpy as np
 from jaxtyping import Array, Float
 from neighborwatch.continuous import (
     AbstractVectorField,
@@ -16,9 +20,14 @@ from neighborwatch.continuous import (
     solve_ode_batch,
     SolverConfig,
 )
-from neighborwatch.data.dataset import generate_ode_dataset, TimeSeriesDataset
+from neighborwatch.data.dataset import (
+    generate_ode_dataset,
+    LyapunovSettings,
+    TimeSeriesDataset,
+)
 from neighborwatch.data.view import DatasetView
 from neighborwatch.models import AbstractVectorFieldModel, NeuralODE
+from omegaconf import DictConfig
 
 
 # Tolerances (float64 throughout). Every tolerance in the suite is an entry here, used
@@ -225,4 +234,69 @@ def training_view(
         num_trajectories=num_trajectories,
         noise_level=noise_level,
         noise_seed=noise_seed,
+    )
+
+
+CONFIGS = Path(__file__).resolve().parents[1] / "configs"
+"""The configuration tree of ``scripts/train.py`` and the settings of an evaluation."""
+SPLITS = ("train", "validation", "test")
+"""The splits of the data files of a run."""
+NEIGHBOR_METHODS = ("efficient_neighborhood",)
+"""The methods whose method file has a ``selection`` block, and so a neighbor table."""
+
+
+def write_lorenz63_files(directory: Path) -> dict[str, Path]:
+    """Write the train, validation and test files of Lorenz63 datasets of 4
+    trajectories and 200 points (`lorenz63_dataset` to the time 2), one seed per
+    split, into `directory`.
+
+    The period is a placeholder that the file layout needs. The spectrum is a Lorenz63
+    spectrum at the classical parameters, as `tests/test_evaluation_metrics.py` stores
+    one; its positive largest exponent sets the length of a long run. The Lyapunov
+    settings are short, for a test.
+
+    **Returns:**
+
+    The path of each split's file, under the split's name.
+    """
+    paths = {}
+    for seed, split in enumerate(SPLITS):
+        dataset = lorenz63_dataset(4, 2.0, seed=seed)
+        paths[split] = directory / f"lorenz63_{split}.hdf5"
+        replace(
+            dataset,
+            period=1.0,
+            lyapunovs=np.array([0.9056, 0.0, -14.5723]),
+            lyapunov_settings=LyapunovSettings(t_max=4.0, dt=0.2, rtol=1e-8, atol=1e-8),
+        ).to_hdf5(paths[split])
+    return paths
+
+
+def compose_train(*overrides: str) -> DictConfig:
+    """``configs/train.yaml`` composed with `overrides`, as `scripts/train.py` sees
+    it."""
+    with hydra.initialize_config_dir(version_base=None, config_dir=str(CONFIGS)):
+        return hydra.compose("train", overrides=list(overrides))
+
+
+def small_train_config(
+    method: str, files: dict[str, Path], *overrides: str
+) -> DictConfig:
+    """The configuration of `method` on `files`, with 4 steps, an evaluation every 2,
+    a small model, small batches and wandb disabled; `overrides` come last."""
+    neighbors = ["method.num_neighbors=4"] if method in NEIGHBOR_METHODS else []
+    return compose_train(
+        f"method={method}",
+        *(f"data.files.{split}={files[split]}" for split in SPLITS),
+        "data.noise_level=0.1",
+        "model.width=8",
+        "model.depth=1",
+        "method.batch_size=8",
+        *neighbors,
+        "training.num_steps=4",
+        "training.eval_every=2",
+        "training.validation_batch_size=32",
+        "training.print_every=1",
+        "training.wandb.mode=disabled",
+        *overrides,
     )

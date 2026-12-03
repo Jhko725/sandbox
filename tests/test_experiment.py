@@ -21,20 +21,24 @@ method solves as many trajectories per step as vanilla.
 import inspect
 import math
 import sys
-from copy import replace
 from datetime import datetime, UTC
 from pathlib import Path
 from typing import cast
 
 import equinox as eqx
-import hydra
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
-from helpers import lorenz63_dataset, TOL
+from helpers import (
+    compose_train,
+    CONFIGS,
+    NEIGHBOR_METHODS,
+    small_train_config,
+    TOL,
+    write_lorenz63_files,
+)
 from jaxtyping import Array, Float, Int
-from neighborwatch.data.dataset import LyapunovSettings
 from neighborwatch.data.loaders import Batch
 from neighborwatch.experiment.experiment import Experiment, load_model
 from neighborwatch.experiment.instantiate import instantiate
@@ -44,7 +48,7 @@ from neighborwatch.losses import Loss, rollout
 from neighborwatch.models import AbstractDynamicsModel
 from neighborwatch.training.loggers import ListLogger
 from neighborwatch.training.trainer import TrainerState
-from omegaconf import DictConfig, OmegaConf
+from omegaconf import OmegaConf
 
 
 _CONFIG = {"seed": 0, "training": {"num_steps": 4, "eval_every": 2}, "tag": "default"}
@@ -206,23 +210,12 @@ def test_open_raises_without_a_run(tmp_path):
         Run.open(Path(tmp_path))
 
 
-_CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 _METHODS = ("vanilla", "dyslim", "efficient_neighborhood")
 _DATA = tuple(
     sorted(
-        path.stem for path in (_CONFIGS / "data").glob("*.yaml") if path.stem != "base"
+        path.stem for path in (CONFIGS / "data").glob("*.yaml") if path.stem != "base"
     )
 )
-_SPLITS = ("train", "validation", "test")
-# The methods whose method file has a `selection` block, and so a neighbor table.
-_NEIGHBOR_METHODS = ("efficient_neighborhood",)
-
-
-def _compose(*overrides: str) -> DictConfig:
-    """``configs/train.yaml`` composed with `overrides`, as `scripts/train.py` sees
-    it."""
-    with hydra.initialize_config_dir(version_base=None, config_dir=str(_CONFIGS)):
-        return hydra.compose("train", overrides=list(overrides))
 
 
 @pytest.mark.parametrize("data", _DATA)
@@ -230,7 +223,7 @@ def _compose(*overrides: str) -> DictConfig:
 def test_each_method_composes_with_each_data_file(method: str, data: str):
     """The composed configuration resolves, the model's dimension is the data's, and
     the method's loss instantiates with one default weight per term."""
-    cfg = _compose(f"method={method}", f"data={data}")
+    cfg = compose_train(f"method={method}", f"data={data}")
     resolved = OmegaConf.to_container(cfg, resolve=True)
     assert isinstance(resolved, dict)
     assert resolved["method"]["name"] == method
@@ -243,49 +236,15 @@ def test_each_method_composes_with_each_data_file(method: str, data: str):
 def test_efficient_batch_matches_vanilla():
     """The efficient method solves as many trajectories per step as vanilla: its
     centers times one more than its neighbors, as the method files are written."""
-    efficient = OmegaConf.load(_CONFIGS / "method" / "efficient_neighborhood.yaml")
-    vanilla = OmegaConf.load(_CONFIGS / "method" / "vanilla.yaml")
+    efficient = OmegaConf.load(CONFIGS / "method" / "efficient_neighborhood.yaml")
+    vanilla = OmegaConf.load(CONFIGS / "method" / "vanilla.yaml")
     assert efficient.batch_size * (efficient.num_neighbors + 1) == vanilla.batch_size
 
 
 @pytest.fixture(scope="module")
 def data_files(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
-    """The train, validation and test files of Lorenz63 datasets of 4 trajectories
-    and 200 points, one seed per split. The period and the spectrum are placeholders
-    that the file layout needs."""
-    directory = tmp_path_factory.mktemp("data")
-    paths = {}
-    for seed, split in enumerate(_SPLITS):
-        dataset = lorenz63_dataset(4, 2.0, seed=seed)
-        paths[split] = directory / f"lorenz63_{split}.hdf5"
-        replace(
-            dataset,
-            period=1.0,
-            lyapunovs=np.zeros(3),
-            lyapunov_settings=LyapunovSettings(t_max=4.0, dt=0.2, rtol=1e-8, atol=1e-8),
-        ).to_hdf5(paths[split])
-    return paths
-
-
-def _small_config(method: str, files: dict[str, Path], *overrides: str) -> DictConfig:
-    """The configuration of `method` on `files`, with 4 steps, an evaluation every 2,
-    a small model, small batches and wandb disabled; `overrides` come last."""
-    neighbors = ["method.num_neighbors=4"] if method in _NEIGHBOR_METHODS else []
-    return _compose(
-        f"method={method}",
-        *(f"data.files.{split}={files[split]}" for split in _SPLITS),
-        "data.noise_level=0.1",
-        "model.width=8",
-        "model.depth=1",
-        "method.batch_size=8",
-        *neighbors,
-        "training.num_steps=4",
-        "training.eval_every=2",
-        "training.validation_batch_size=32",
-        "training.print_every=1",
-        "training.wandb.mode=disabled",
-        *overrides,
-    )
+    """The train, validation and test files of `write_lorenz63_files`."""
+    return write_lorenz63_files(tmp_path_factory.mktemp("data"))
 
 
 def _array_leaves(tree: object) -> list[np.ndarray]:
@@ -306,7 +265,7 @@ def _prediction(
 
 def test_a_second_experiment_in_a_run_directory_raises(data_files, tmp_path):
     """A second `from_config` in the directory of a run raises `FileExistsError`."""
-    cfg = _small_config("vanilla", data_files)
+    cfg = small_train_config("vanilla", data_files)
     Experiment.from_config(cfg, tmp_path)
     with pytest.raises(FileExistsError):
         Experiment.from_config(cfg, tmp_path)
@@ -316,7 +275,8 @@ def test_two_seeds_give_different_models_and_batches(data_files, tmp_path):
     """The run seeds 0 and 1 give different initial models and first batches."""
     experiments = [
         Experiment.from_config(
-            _small_config("vanilla", data_files, f"seed={seed}"), tmp_path / str(seed)
+            small_train_config("vanilla", data_files, f"seed={seed}"),
+            tmp_path / str(seed),
         )
         for seed in (0, 1)
     ]
@@ -351,7 +311,7 @@ def test_each_method_trains_and_reopens(method: str, data_files, tmp_path):
     the one of the lowest logged validation trajectory loss; and the reopened final
     model predicts as the model in memory."""
     run_dir = tmp_path / "run"
-    experiment = Experiment.from_config(_small_config(method, data_files), run_dir)
+    experiment = Experiment.from_config(small_train_config(method, data_files), run_dir)
     logger = ListLogger()
     final = experiment.train(logger)
 
@@ -371,11 +331,11 @@ def test_each_method_trains_and_reopens(method: str, data_files, tmp_path):
     assert all(
         len(entry["view_digest"]) == 16 for entry in run.metadata["data"].values()
     )
-    assert (run.metadata["neighbor_table"] is not None) == (method in _NEIGHBOR_METHODS)
+    assert (run.metadata["neighbor_table"] is not None) == (method in NEIGHBOR_METHODS)
     (cost,) = run.metadata["costs"]
     assert set(cost) == _COST_KEYS
     assert (cost["from_step"], cost["to_step"]) == (0, 4)
-    if method in _NEIGHBOR_METHODS:
+    if method in NEIGHBOR_METHODS:
         assert isinstance(cost["table_seconds"], float)
         assert cost["table_seconds"] > 0.0
     else:
@@ -399,13 +359,14 @@ def test_a_resumed_run_ends_where_an_uninterrupted_run_ends(data_files, tmp_path
     the change and a second cost entry, and ends with the model and the optimizer
     state of an uninterrupted run of 4 steps."""
     whole = Experiment.from_config(
-        _small_config("vanilla", data_files), tmp_path / "whole"
+        small_train_config("vanilla", data_files), tmp_path / "whole"
     ).train()
     Experiment.from_config(
-        _small_config("vanilla", data_files, "training.num_steps=2"), tmp_path / "split"
+        small_train_config("vanilla", data_files, "training.num_steps=2"),
+        tmp_path / "split",
     ).train()
     resumed = Experiment.from_config(
-        _small_config("vanilla", data_files), tmp_path / "split", resume=True
+        small_train_config("vanilla", data_files), tmp_path / "split", resume=True
     )
     assert int(resumed.state.step) == 2
     final: TrainerState = resumed.train()

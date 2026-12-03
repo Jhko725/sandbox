@@ -1,11 +1,17 @@
-"""The evaluation of a model: the metric contract, the reference, the shared rollouts
-and the metrics."""
+"""The evaluation of a model: the metric contract, the reference, the shared rollouts,
+the metrics, and the evaluation of a run directory."""
 
 from .distribution import (
     KLDivergence as KLDivergence,
     MaximumMeanDiscrepancy as MaximumMeanDiscrepancy,
     SinkhornDivergence as SinkhornDivergence,
     SpectralHellinger as SpectralHellinger,
+)
+from .evaluate import (
+    evaluate_run as evaluate_run,
+    EvaluationSettings as EvaluationSettings,
+    read_evaluation as read_evaluation,
+    write_evaluation as write_evaluation,
 )
 from .lyapunov import LyapunovError as LyapunovError
 from .metric import (
