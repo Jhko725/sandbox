@@ -17,14 +17,19 @@ setup:
     uv sync
     uv run prek install
 
-# `check` ends with a grep because ty honors ignore comments, so a clean run does not
-# prove there are none. ty and the grep cover the clean scope of rule R6 only, read from
-# pyproject.toml. CI passes ty="uvx ty@latest" to check
-# against the newest ty; locally the pinned dev-group copy runs.
+# Every hook of prek.toml on every tracked file; the hook `types` runs the recipe below.
 
-# Lint, format, spelling, Markdown, document, docstring and import checks, then ty
-check ty="uv run ty":
+# Lint, format, spelling, Markdown, document, docstring, import and type checks
+check:
     uv run prek run --all-files
+
+# `types` ends with a grep because ty honors ignore comments, so a clean run does not
+# prove there are none. ty and the grep cover the clean scope of rule R6 only, read from
+# pyproject.toml. The hook `types` of prek.toml calls this recipe with the locked ty,
+# at every commit and in `check`. CI calls it once more with ty="uvx ty@latest".
+
+# ty on the clean scope, and no `ty: ignore` comment there
+types ty="uv run ty":
     {{ty}} check {{clean}}
     ! grep -rn 'ty: ignore' {{clean}}
 

@@ -45,4 +45,5 @@ hooks = [
   { id = "check-containers", name = "check-containers (clean scope: eqx.Module, frozen dataclass of NumPy)", entry = "uv run python scripts/checks/check_containers.py", language = "system", pass_filenames = false, types = ["python"] },
   { id = "check-docs", name = "check-docs (vocabularies, headings, index, ledger, architecture, ADRs, unconfirmed markers, templates)", entry = "uv run python scripts/checks/check_docs.py", language = "system", pass_filenames = false, files = "^(docs/.*\\.md|(src|packages)/.*\\.py|scripts/checks/check_docs\\.py)$" },
   { id = "check-dependencies", name = "check-dependencies (declared packages; src/ imports no scripts, notebooks or tests)", entry = "uv run python scripts/checks/check_dependencies.py", language = "system", pass_filenames = false, files = "(\\.py|^pyproject\\.toml)$" },
+  { id = "types", name = "types (ty on the clean scope; no ty: ignore comment)", entry = "uv run just types", language = "system", pass_filenames = false, files = "(\\.py|^pyproject\\.toml|^uv\\.lock)$" },
 ]

@@ -29,7 +29,7 @@ derandomized).
 | Fast, while editing | `just test dev <test files of the touched modules>` (`slow` tests excluded) |
 | Full, once at the end | `just test default`, then `just test ci` before a merge |
 | Slow tier | `just test-slow [profile]`: the tests marked `slow` |
-| Every hook, then types | `just check`: the `prek` hooks on every tracked file, then `ty` on the clean scope, then a grep for `ty: ignore` there |
+| Every hook | `just check`: the `prek` hooks on every tracked file. The last hook, `types`, runs `just types`: `ty` on the clean scope, then a grep for `ty: ignore` there |
 | What awaits Joon | `just pending`: every unconfirmed marker under `docs/` with its file and line ([`document-conventions.md`](document-conventions.md) § Unconfirmed decisions) |
 
 `prek run --all-files` sees only the files that git tracks, so a new file is staged
@@ -135,7 +135,7 @@ and in CI.
 | `check-containers` (`scripts/checks/check_containers.py`) | rule R2 | the clean scope under `src/neighborwatch` |
 | `check-docs` (`scripts/checks/check_docs.py`) | the closed `type` and `status` vocabularies, the required headings and their templates in `document-conventions.md`, the index, the chronological Done ledger, every package directory in `docs/architecture.md`, superseded ADRs, no unconfirmed marker in a settled document | `docs/` |
 | `check-dependencies` (`scripts/checks/check_dependencies.py`) | every imported package is declared in a `pyproject.toml`; the package imports nothing from `scripts/`, `notebooks/` or `tests/` | the packages, `tests/`, `scripts/` |
-| `ty`, run by `just check` | the types check, with no `ty: ignore` comment (a grep, because `ty` honors the comments) | the clean scope; CI runs the newest `ty` |
+| `ty`, run by the hook `types` through `just types` | the types check, with no `ty: ignore` comment (a grep, because `ty` honors the comments) | the clean scope, at the locked `ty` at every commit; CI also runs the newest `ty` |
 | `tests/test_imports.py` | every module of the three packages imports on CPU | the packages |
 
 ## Deliberate exceptions

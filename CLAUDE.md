@@ -14,6 +14,9 @@ documents; both name the checks that stand in for prose.
 
 ## Start of a session
 
+In a fresh clone, run `uv run just setup` first: it syncs the environment and installs
+the git hooks, without which a commit runs no check.
+
 This reading list is for a session that plans, reviews or orchestrates. A subagent that
 implements one commit from a brief reads what its brief names, and nothing else here.
 

@@ -277,3 +277,4 @@ ICML, Joon also decides here whether WP-NODE is ported as a further baseline.
 | 2026-12-03 | `runner` | Round 2: the method file `neighborhood.yaml` deleted | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
 | 2026-12-03 | `runner` | Round 2: the experiment layer split into `run.py`, `experiment.py` and `provenance.py`; `DatasetView.training` and `with_dataset`; the wandb group from the configuration; `started_at` in the run's metadata | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
 | 2026-12-03 | `runner` | Round 2: the documents of the round, with ADR-0004 to ADR-0006 amended and finding F19 | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
+| 2026-12-03 | `runner` | Round 2: `ty` as the hook `types` at the locked version 1.0.0, with CI running the newest once more | [`changes/2026-12-02-runner.md`](changes/2026-12-02-runner.md) |
