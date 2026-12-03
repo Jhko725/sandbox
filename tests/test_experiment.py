@@ -2,8 +2,8 @@
 run directory, the configuration tree and the experiment built from it.
 
 `instantiate` turns lists into tuples at every depth, instantiates nested targets and
-passes its overrides to the target. `run_keys` gives five different keys, the same for
-the same seed and others for another seed. `build_logger` with the wandb mode
+passes its overrides to the target. `RunKeys.from_seed` gives five different keys, the
+same for the same seed and others for another seed. `build_logger` with the wandb mode
 ``disabled`` builds without importing wandb and prints a logged step. A `Run` holds its
 configuration and metadata and reopens with `Run.open`; a second `Run.from_config`
 in its directory raises `FileExistsError` and one with ``resume=True`` records the
@@ -37,7 +37,7 @@ from neighborwatch.data.loaders import Batch
 from neighborwatch.experiment.instantiate import instantiate
 from neighborwatch.experiment.logging import build_logger
 from neighborwatch.experiment.run import Experiment, load_model, Run
-from neighborwatch.experiment.seeds import run_keys, RunKeys
+from neighborwatch.experiment.seeds import RunKeys
 from neighborwatch.losses import Loss, rollout
 from neighborwatch.models import AbstractDynamicsModel
 from neighborwatch.training.loggers import ListLogger
@@ -95,25 +95,14 @@ def test_instantiate_raises_without_a_target():
         instantiate({"value": 1})
 
 
-def _key_data(keys: RunKeys) -> list[tuple[int, ...]]:
-    """The raw data of the five keys, in field order."""
-    fields = (
-        keys.model,
-        keys.table,
-        keys.validation_table,
-        keys.loader,
-        keys.validation_draws,
-    )
-    return [tuple(jax.random.key_data(k).tolist()) for k in fields]
-
-
 def test_run_keys_are_distinct_and_follow_the_seed():
     """The five keys of a seed differ, the same seed gives the same keys, and another
     seed gives other keys."""
-    first = _key_data(run_keys(0))
-    assert len(set(first)) == 5
-    assert _key_data(run_keys(0)) == first
-    assert set(_key_data(run_keys(1))).isdisjoint(first)
+    keys = RunKeys.from_seed(0)
+    key_data = jax.random.key_data(jnp.stack(jax.tree.leaves(keys)))
+    assert np.unique(np.asarray(key_data), axis=0).shape[0] == 5
+    assert eqx.tree_equal(RunKeys.from_seed(0), keys)
+    assert not eqx.tree_equal(RunKeys.from_seed(1), keys)
 
 
 def test_build_logger_with_wandb_disabled_prints_without_wandb(

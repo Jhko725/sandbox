@@ -55,7 +55,7 @@ from ..training.trainer import Trainer, TrainerState
 from ..transforms import Standardization
 from .instantiate import instantiate
 from .logging import build_logger
-from .seeds import run_keys, RunKeys
+from .seeds import RunKeys
 
 
 S = TypeVar("S", bound=eqx.Module)
@@ -218,7 +218,7 @@ class Run:
             kept.
         - `step`: the step; the latest when ``None``, and with ``"best"`` the step of
             the lowest ``val/trajectory_loss``, which
-            ``OrbaxCheckpointer.best_step`` reads from the kept steps.
+            ``OrbaxCheckpointer.best_step`` reads from the stored metrics.
 
         **Returns:**
 
@@ -329,7 +329,7 @@ class Experiment:
         """
         config = _resolved(cfg)
         train_view, validation_view = _views(cfg.data)
-        keys = run_keys(cfg.seed)
+        keys = RunKeys.from_seed(cfg.seed)
         model = instantiate(cfg.model, key=keys.model)
         selection = cfg.method.get("selection")
         settings = None if selection is None else instantiate(selection)
@@ -442,7 +442,7 @@ def load_run(
     """
     run = Run.open(run_dir)
     cfg = OmegaConf.create(run.cfg)
-    model = instantiate(cfg.model, key=run_keys(cfg.seed).model)
+    model = instantiate(cfg.model, key=RunKeys.from_seed(cfg.seed).model)
     return run.restore(_trainer(cfg).init(model), step)
 
 

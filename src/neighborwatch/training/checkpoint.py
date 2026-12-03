@@ -5,12 +5,11 @@
 state, step, schedule state) so a run can resume, and restores them into a template
 state with ``eqx.combine``. Which steps are saved is Orbax's ``save_decision_policy``,
 every ``save_every`` steps by default, and which are kept is its
-``preservation_policy``, the best by ``metric`` plus the latest. With ``keep_best=1``
-the directory holds one step when the best is also the latest and two otherwise, and
-the best is the smaller, so ``best_step`` reads it from the directory. The directory
-and the ``custom_metadata`` are the caller's, since the experiment layer owns run
-directories; nothing here invents paths or metadata. ``NullCheckpointer`` is for tests
-and notebooks.
+``preservation_policy``, the best by ``metric`` plus the latest. Orbax stores the
+metrics of every kept step, and ``best_step`` reads the best step from them. The
+directory and the ``custom_metadata`` are the caller's, since the experiment layer owns
+run directories; nothing here invents paths or metadata. ``NullCheckpointer`` is for
+tests and notebooks.
 """
 
 from __future__ import annotations
@@ -98,6 +97,11 @@ class OrbaxCheckpointer(Checkpointer):
         config; read back by `custom_metadata`.
     """
 
+    directory: Path
+    metric: str | None
+    maximize: bool
+    _ckptr: ocp.training.Checkpointer
+
     def __init__(
         self,
         directory: str | Path,
@@ -120,7 +124,7 @@ class OrbaxCheckpointer(Checkpointer):
                 )
             )
         self.directory = Path(directory).resolve()  # orbax wants absolute paths
-        self.metric, self.keep_best = metric, keep_best
+        self.metric, self.maximize = metric, maximize
         self._ckptr = ocp.training.Checkpointer(
             str(self.directory),
             # orbax's own policies do not satisfy its protocols as typed (their
@@ -188,23 +192,31 @@ class OrbaxCheckpointer(Checkpointer):
         return sorted(c.step for c in self._ckptr.checkpoints)
 
     def best_step(self) -> int | None:
-        """The step of the best checkpoint: the smallest kept step, or ``None`` when
-        the directory holds no checkpoint.
+        """The step of the best kept checkpoint by `metric`, or ``None`` when the
+        directory holds no checkpoint.
 
-        The preservation policy keeps the latest checkpoint and the best one, and the
-        best is the smaller of the two when they differ, so the smallest kept step is
-        the best. The rule holds for ``keep_best=1`` with a `metric` only.
+        The metrics are the ones that Orbax stored with each kept step, so the answer
+        holds for a reopened directory and for any `keep_best`. Among steps of equal
+        metric the earliest is returned.
 
         **Raises:**
 
-        `ValueError` when `keep_best` is not 1 or `metric` is ``None``."""
-        if self.metric is None or self.keep_best != 1:
-            raise ValueError(
-                "best_step needs metric to be set and keep_best to be 1, but got "
-                f"metric={self.metric!r} and keep_best={self.keep_best}."
+        `ValueError` when `metric` is ``None``, since no step is then the best."""
+        metric = self.metric
+        if metric is None:
+            raise ValueError("best_step needs a metric, and metric is None.")
+        self._ckptr.wait()
+        sign = -1.0 if self.maximize else 1.0
+        kept = sorted(
+            # Orbax types the stored metrics as any JSON value; `save` writes a mapping
+            # of floats that holds `metric`. Type-level only.
+            (
+                sign * cast(Mapping[str, float], checkpoint.metrics)[metric],
+                checkpoint.step,
             )
-        steps = self.steps
-        return steps[0] if steps else None
+            for checkpoint in self._ckptr.checkpoints
+        )
+        return int(kept[0][1]) if kept else None
 
     @property
     def latest_step(self) -> int | None:

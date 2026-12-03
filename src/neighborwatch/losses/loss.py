@@ -101,7 +101,7 @@ class Loss(eqx.Module):
 
         `ValueError` naming every term whose needs are not met: neighbors that the
         data do not hold, or a neighbor rollout longer than they hold; a model
-        that is not the term's required_model_type`; or, for a term that needs
+        that is not the term's `required_model_type`; or, for a term that needs
         neighbors, a model that is not the class that the evolution method needs.
         """
         problems = [

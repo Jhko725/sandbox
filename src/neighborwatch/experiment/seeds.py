@@ -47,28 +47,28 @@ class RunKeys(eqx.Module):
     loader: PRNGKeyArray
     validation_draws: PRNGKeyArray
 
+    @classmethod
+    def from_seed(cls, seed: int) -> RunKeys:
+        """The keys of the run with the run seed `seed`.
 
-def run_keys(seed: int) -> RunKeys:
-    """The keys of the run with the run seed `seed`.
+        **Arguments:**
 
-    **Arguments:**
+        - `seed`: the run seed.
 
-    - `seed`: the run seed.
+        **Returns:**
 
-    **Returns:**
-
-    A `RunKeys` whose fields are ``fold_in(key(seed), i)`` for the module's constants
-    ``i``.
-    """
-    root = jax.random.key(seed)
-    # ty reads an equinox constructor as returning `Module`; type-level only.
-    return cast(
-        RunKeys,
-        RunKeys(
-            model=jax.random.fold_in(root, MODEL_INDEX),
-            table=jax.random.fold_in(root, TABLE_INDEX),
-            validation_table=jax.random.fold_in(root, VALIDATION_TABLE_INDEX),
-            loader=jax.random.fold_in(root, LOADER_INDEX),
-            validation_draws=jax.random.fold_in(root, VALIDATION_DRAWS_INDEX),
-        ),
-    )
+        A `RunKeys` whose fields are ``fold_in(key(seed), i)`` for the module's
+        constants ``i``.
+        """
+        root = jax.random.key(seed)
+        # ty reads an equinox constructor as returning `Module`; type-level only.
+        return cast(
+            RunKeys,
+            cls(
+                model=jax.random.fold_in(root, MODEL_INDEX),
+                table=jax.random.fold_in(root, TABLE_INDEX),
+                validation_table=jax.random.fold_in(root, VALIDATION_TABLE_INDEX),
+                loader=jax.random.fold_in(root, LOADER_INDEX),
+                validation_draws=jax.random.fold_in(root, VALIDATION_DRAWS_INDEX),
+            ),
+        )

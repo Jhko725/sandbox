@@ -67,7 +67,7 @@ class ListLogger(Logger):
     records: list[tuple[int, dict[str, float]]]
 
     def __init__(self) -> None:
-        self.records: list[tuple[int, dict[str, float]]] = []
+        self.records = []
 
     def log(self, metrics: Metrics, step: int) -> None:
         """Append ``(step, metrics)`` as floats."""
@@ -109,6 +109,9 @@ class WandbLogger(Logger):
     - `every`: Log every this many steps.
     """
 
+    run: Any
+    every: int
+
     def __init__(self, run: Any, every: int = 1) -> None:
         self.run, self.every = run, every
 
@@ -123,9 +126,12 @@ class DelayedLogger(Logger):
     host reads a step's values only after the next step has been enqueued; `close`
     flushes the pending step."""
 
+    inner: Logger
+    _pending: tuple[Metrics, int] | None
+
     def __init__(self, inner: Logger) -> None:
         self.inner = inner
-        self._pending: tuple[Metrics, int] | None = None
+        self._pending = None
 
     def log(self, metrics: Metrics, step: int) -> None:
         """Forward the pending call and hold this one."""
@@ -144,6 +150,8 @@ class DelayedLogger(Logger):
 class MultiLogger(Logger):
     """A logger that fans out to `loggers`, as in
     ``MultiLogger(PrintLogger(), WandbLogger(run))``, and closes all of them."""
+
+    loggers: tuple[Logger, ...]
 
     def __init__(self, *loggers: Logger) -> None:
         self.loggers = loggers

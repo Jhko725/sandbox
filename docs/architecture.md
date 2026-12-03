@@ -69,8 +69,7 @@ src/neighborwatch/
 │                     loggers · checkpoint (OrbaxCheckpointer) · evaluation
 │                     (Evaluator)
 ├── experiment/       run (Run, Experiment, load_run, load_model) · instantiate
-│                     (instantiate) · logging (build_logger) · seeds (RunKeys,
-│                     run_keys)
+│                     (instantiate) · logging (build_logger) · seeds (RunKeys)
 ├── utils/            array · tree · hashing (hash_arrays)
 ├── io.py             load a model from a checkpoint of the old trainer (load_model,
 │                     load_experiment); the branch `evaluation` deletes it
@@ -112,8 +111,8 @@ the content hash. `scripts/train.py` composes `configs/train.yaml` and calls
 `Experiment.from_config` with Hydra's output directory, which is the run directory.
 `from_config` loads the training and the validation file, computes a `Standardization`
 from the training states, and builds one `DatasetView` for each file with that
-standardization, the noise level and the noise seed. `run_keys(cfg.seed)` gives the
-keys of the run. For a method with a `selection` block, `load_or_build_table` reads or
+standardization, the noise level and the noise seed. `RunKeys.from_seed(cfg.seed)` gives
+the keys of the run. For a method with a `selection` block, `load_or_build_table` reads or
 builds the neighbor table of the training set, and `validation_table` builds the one of
 the validation set with the training radii. Each view and its table become a
 `SegmentData`, a record of device arrays. `cfg.method.loss` is a `Loss`: its `rollout`

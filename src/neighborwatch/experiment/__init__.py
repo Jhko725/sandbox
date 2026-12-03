@@ -1,7 +1,8 @@
 """The experiment layer: from a composed configuration to a training run.
 
 ``instantiate`` calls the ``_target_`` of a configuration with its lists made tuples,
-``run_keys`` derives the keys of a run from its one seed, ``build_logger`` builds the
+``RunKeys.from_seed`` derives the keys of a run from its one seed, ``build_logger``
+builds the
 run's logger, and ``Run`` is the run directory: its configuration, its metadata and
 its checkpoints.
 

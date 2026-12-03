@@ -206,9 +206,16 @@ def test_orbax_checkpointer_round_trip(tmp_path):
     [([3.0, 1.0, 2.0, 4.0], [2, 4], 2), ([4.0, 3.0, 2.0, 1.0], [4], 4)],
 )
 def test_checkpointer_keeps_the_best_and_the_latest(tmp_path, metrics, steps, best):
-    """The best step is the smaller of the kept steps, and the directory holds one
-    step when the best is the latest."""
+    """The directory holds the best and the latest step, one step when they are the
+    same, and `best_step` is the step of the lowest metric."""
     assert kept_steps(tmp_path, metrics) == (steps, best)
+
+
+def test_best_step_reads_the_stored_metrics(tmp_path):
+    """With two best steps kept, the best is not the smallest kept step; with
+    `maximize`, it is the step of the highest metric."""
+    assert kept_steps(tmp_path / "a", [2.0, 1.0, 3.0], keep_best=2) == ([1, 2, 3], 2)
+    assert kept_steps(tmp_path / "b", [1.0, 3.0, 2.0], maximize=True) == ([2, 3], 2)
 
 
 def test_best_step_is_none_without_a_checkpoint(tmp_path):
@@ -217,12 +224,9 @@ def test_best_step_is_none_without_a_checkpoint(tmp_path):
         assert checkpointer.best_step() is None
 
 
-def test_best_step_raises_where_the_rule_does_not_hold(tmp_path):
-    """`best_step` raises `ValueError` for ``keep_best=2`` and for ``metric=None``."""
-    with OrbaxCheckpointer(tmp_path / "a", keep_best=2) as checkpointer:
-        with pytest.raises(ValueError, match="keep_best"):
-            checkpointer.best_step()
-    with OrbaxCheckpointer(tmp_path / "b", metric=None) as checkpointer:
+def test_best_step_raises_without_a_metric(tmp_path):
+    """`best_step` raises `ValueError` for ``metric=None``."""
+    with OrbaxCheckpointer(tmp_path, metric=None) as checkpointer:
         with pytest.raises(ValueError, match="metric"):
             checkpointer.best_step()
 
