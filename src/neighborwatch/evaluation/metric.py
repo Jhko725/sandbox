@@ -92,8 +92,11 @@ def evaluate_model(
     **Returns:**
 
     The merged datasets of the metrics that ran, with the variable `seconds` over the
-    dimension `metric`, the time of each call, and the attribute `skipped`, a JSON list
-    of `{"metric": name, "reason": text}`.
+    dimension `metric`, the time of each call; the variable `rollout_seconds` over the
+    dimension `rollout`, whose coordinate holds ``forecast`` and ``long_run`` for the
+    rollouts solved, in that order, and is empty when none is; and the attribute
+    `skipped`, a JSON list of `{"metric": name, "reason": text}`. Both times are
+    measured with `time.perf_counter` and include the compilation of the first call.
 
     **Raises:**
 
@@ -117,18 +120,17 @@ def evaluate_model(
         if not isinstance(model, metric.required_model_type)
     ]
     running = [m for m in metrics if isinstance(model, m.required_model_type)]
-    rollouts = Rollouts(
-        forecast=(
-            forecast(model, reference, batch_size=batch_size)
-            if any(m.needs_forecast for m in running)
-            else None
-        ),
-        long_run=(
-            long_run(model, reference, batch_size=batch_size)
-            if any(m.needs_long_run for m in running)
-            else None
-        ),
-    )
+    rollout_seconds: dict[str, float] = {}
+    forecast_states = long_run_states = None
+    if any(m.needs_forecast for m in running):
+        start = time.perf_counter()
+        forecast_states = forecast(model, reference, batch_size=batch_size)
+        rollout_seconds["forecast"] = time.perf_counter() - start
+    if any(m.needs_long_run for m in running):
+        start = time.perf_counter()
+        long_run_states = long_run(model, reference, batch_size=batch_size)
+        rollout_seconds["long_run"] = time.perf_counter() - start
+    rollouts = Rollouts(forecast=forecast_states, long_run=long_run_states)
     results = []
     seconds = []
     for metric in running:
@@ -136,8 +138,17 @@ def evaluate_model(
         results.append(metric(model, reference, rollouts))
         seconds.append(time.perf_counter() - start)
     timing = xr.Dataset(
-        {"seconds": (["metric"], np.asarray(seconds, dtype=np.float64))},
-        coords={"metric": [m.name for m in running]},
+        {
+            "seconds": (["metric"], np.asarray(seconds, dtype=np.float64)),
+            "rollout_seconds": (
+                ["rollout"],
+                np.asarray(list(rollout_seconds.values()), dtype=np.float64),
+            ),
+        },
+        coords={
+            "metric": [m.name for m in running],
+            "rollout": np.asarray(list(rollout_seconds), dtype=str),
+        },
     )
     # An exact join raises when two metrics give one dimension different coordinates,
     # where an outer join would fill the gaps with NaN.

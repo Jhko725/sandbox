@@ -10,6 +10,7 @@ result as ``<run_dir>/evaluation.nc``.
 import dataclasses
 import inspect
 import json
+import time
 import zlib
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -188,8 +189,10 @@ def evaluate_run(
 
     The dataset of `evaluate_model`, with the attributes `step`, the step loaded;
     `run_dir`; `test_content_hash` and `test_view_digest`, of the test data; `git`,
-    the git state of this package as JSON; `evaluated_at`, the time in UTC; and
-    `settings`, the settings as JSON.
+    the git state of this package as JSON; `evaluated_at`, the time in UTC;
+    `settings`, the settings as JSON; and, when the long run is built,
+    `reference_long_run_seconds`, the time of `EvaluationReference.with_long_run`
+    measured with `time.perf_counter`, compilation included.
 
     **Raises:**
 
@@ -222,11 +225,16 @@ def evaluate_run(
     reference = EvaluationReference.build(
         test_view, instantiate(data["system"]), settings.solver()
     )
+    reference_long_run_seconds = None
     if any(metric.needs_long_run for metric in metrics):
+        start = time.perf_counter()
         reference = reference.with_long_run(
             settings.long_run_settings(), batch_size=settings.batch_size
         )
+        reference_long_run_seconds = time.perf_counter() - start
     result = evaluate_model(model, reference, metrics, batch_size=settings.batch_size)
+    if reference_long_run_seconds is not None:
+        result.attrs["reference_long_run_seconds"] = reference_long_run_seconds
     result.attrs.update(
         {
             "step": loaded_step,

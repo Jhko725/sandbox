@@ -272,7 +272,8 @@ def test_evaluate_model_skips_and_solves_once(
 ):
     """A model that is only an `AbstractDynamicsModel` skips the three metrics that
     need more and names them in `skipped`, and its forecast runs once for the two
-    metrics that read it: one `predict` per trajectory."""
+    metrics that read it: one `predict` per trajectory. The forecast alone is timed
+    in `rollout_seconds`."""
     calls = _CallCount()
     # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
     model = cast(
@@ -305,6 +306,8 @@ def test_evaluate_model_skips_and_solves_once(
         "cosine_similarity",
     ]
     assert isinstance(result, xr.Dataset)
+    assert list(result["rollout"].values) == ["forecast"]
+    assert float(result["rollout_seconds"].sel(rollout="forecast")) >= 0
 
 
 def test_evaluate_model_rejects_two_metrics_of_one_name(
@@ -431,7 +434,7 @@ def test_evaluate_model_solves_the_long_run_once(
     lorenz63_long_run_reference: EvaluationReference,
 ):
     """For the four metrics of the long run, a model's long run runs once: one
-    `predict` per trajectory."""
+    `predict` per trajectory. The long run alone is timed in `rollout_seconds`."""
     calls = _CallCount()
     # The cast is type-level only: ty reads equinox's metaclass as returning `Module`.
     model = cast(
@@ -450,6 +453,8 @@ def test_evaluate_model_solves_the_long_run_once(
         "kl_divergence",
         "spectral_hellinger",
     ]
+    assert list(result["rollout"].values) == ["long_run"]
+    assert float(result["rollout_seconds"].sel(rollout="long_run")) >= 0
 
 
 def test_evaluate_model_needs_the_long_run_of_the_reference(

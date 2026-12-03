@@ -4,10 +4,11 @@
 The settings file builds each of its metrics under its own name, and an unknown name
 raises. After a 4-step run of the vanilla method on Lorenz63 data files of 4
 trajectories and 200 points, with a short long run: `evaluate_run` returns the six
-default scalars, finite, at the best step and with the test view's digest; the file is
-written, a second write raises, and `read_evaluation` reads the same dataset back. A
-training file changed after the run makes `evaluate_run` raise on the digest, and the
-metric `jacobian_error` alone is evaluated without a rollout.
+default scalars, finite, at the best step, with the test view's digest and the time of
+each rollout and of the true long run; the file is written, a second write raises, and
+`read_evaluation` reads the same dataset back. A training file changed after the run
+makes `evaluate_run` raise on the digest, and the metric `jacobian_error` alone is
+evaluated without a rollout and written with an empty dimension of rollouts.
 """
 
 import math
@@ -118,8 +119,9 @@ def _short_settings() -> EvaluationSettings:
 def test_a_run_is_evaluated_written_and_read_back(
     trained_run: tuple[Path, int], data_files: dict[str, Path]
 ):
-    """The six default scalars are finite; the attributes hold the best step and the
-    content hash and digest of the test view; the file is written once, a second write
+    """The six default scalars are finite; the attributes hold the best step, the
+    time of the true long run, and the content hash and digest of the test view; both
+    rollouts are timed; the file is written once, a second write
     raises, and the file reads back as the dataset written."""
     run_dir, best = trained_run
     result = evaluate_run(run_dir, _short_settings())
@@ -129,6 +131,9 @@ def test_a_run_is_evaluated_written_and_read_back(
         assert result[name].ndim == 0
         assert math.isfinite(float(result[name]))
     assert result.attrs["step"] == best
+    assert result.attrs["reference_long_run_seconds"] >= 0
+    assert list(result["rollout"].values) == ["forecast", "long_run"]
+    assert all(result["rollout_seconds"].values >= 0)
     test_dataset = TimeSeriesDataset.from_hdf5(data_files["test"])
     test_view = training_view(TimeSeriesDataset.from_hdf5(data_files["train"]))
     assert result.attrs["test_content_hash"] == test_dataset.content_hash
@@ -167,10 +172,12 @@ def test_a_changed_training_file_raises_on_the_digest(
 
 @pytest.mark.slow
 def test_the_jacobian_error_alone_solves_no_rollout(
-    trained_run: tuple[Path, int], monkeypatch: pytest.MonkeyPatch
+    trained_run: tuple[Path, int], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ):
     """With the metric `jacobian_error` alone, one finite scalar is computed while the
-    forecast, the model's long run and the true long run all raise if called."""
+    forecast, the model's long run and the true long run all raise if called; no
+    rollout or true long run is timed, and the empty dimension of rollouts survives
+    the file."""
 
     def _no_solve(*args: object, **kwargs: object) -> None:
         """Fail the test: a rollout was solved."""
@@ -182,4 +189,8 @@ def test_the_jacobian_error_alone_solves_no_rollout(
     run_dir, _ = trained_run
     result = evaluate_run(run_dir, _short_settings(), metric_names=["jacobian_error"])
     assert list(result["metric"].values) == ["jacobian_error"]
+    assert "reference_long_run_seconds" not in result.attrs
+    assert result.sizes["rollout"] == 0
+    write_evaluation(result, tmp_path)
+    xr.testing.assert_identical(read_evaluation(tmp_path), result)
     assert np.isfinite(float(result["jacobian_error"]))
