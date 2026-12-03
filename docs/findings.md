@@ -81,3 +81,16 @@ leave out the initial step (unit 3 of `runner`; `src/neighborwatch/losses/terms.
 The V-statistic and the bandwidths stay open. The method files that F15 names are now
 under `configs/method/`, and the script that F6 names is `scripts/train.py`, which
 builds the views in `Experiment.from_config` (`src/neighborwatch/experiment/run.py`).
+
+2026-12-03, `evaluation`: F21 is corrected by item 2.5 of the plan: `power_spectrum1d`
+standardizes as `(x - mean(x)) / std(x)` (`src/neighborwatch/metrics/statistical.py`),
+and the periods of the stored files stay as they were estimated until Joon regenerates
+the data. For F20, item 3.5 replaces the function: `valid_prediction_time` returns one
+time per trajectory against a threshold without a default
+(`src/neighborwatch/metrics/pointwise.py`), and the metric `ValidPredictionTime`
+averages it at 0.3 in Lyapunov times; the copy in the notebook is unchanged. For F22,
+`evaluate_run` computes every metric against the clean test view and starts every
+forecast from a clean test state (`src/neighborwatch/evaluation/evaluate.py`,
+[ADR-0007](decisions/0007-evaluation.md)); the two analysis scripts are deleted, and
+the numbers that they produced stay as they were. The three rows stay open for the
+paper until Joon decides them.

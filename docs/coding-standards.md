@@ -46,7 +46,10 @@ The strict checks apply to listed clean paths (rule R6). The list is held once, 
 [`plans/2026-12-01-contracts.md`](plans/2026-12-01-contracts.md)). Its second round
 added `src/neighborwatch/transforms`, which it rewrote. The branch `runner` added
 `src/neighborwatch/training` and `src/neighborwatch/experiment` (assumption C10 of the
-plan [`plans/2026-12-02-runner.md`](plans/2026-12-02-runner.md)). An entry is a
+plan [`plans/2026-12-02-runner.md`](plans/2026-12-02-runner.md)). The branch
+`evaluation` added `src/neighborwatch/evaluation`, which it wrote, and
+`src/neighborwatch/metrics`, whose functions it documented and annotated (assumption C6
+of the plan [`plans/2026-12-03-evaluation.md`](plans/2026-12-03-evaluation.md)). An entry is a
 directory or one file. The check scripts, `just check`'s `ty` call and the jaxtyping
 import hook of `tests/conftest.py` read the list with `tomllib`; ruff's per-file ignores
 in `pyproject.toml` carry a copy, because ruff cannot read it. A module joins the list

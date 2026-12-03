@@ -33,12 +33,12 @@ row is `planned`.
 | Fig. 1 | — | drawn | — | — | planned |
 | Fig. 2 | — | `notebooks/evaluation/<system>_eval.ipynb` ? | `data=*`, all methods; runs ? | — | planned |
 | Fig. 3 | — | `notebooks/evaluation/long_term.ipynb` ? | ? | — | planned |
-| Fig. 4 | — | `notebooks/evaluation/jacobian_error.ipynb` ? | ? | — | planned |
+| Fig. 4 | — | `notebooks/evaluation/jacobian_error.ipynb` ?, `scripts/evaluate.py` with the metric `jacobian_error` ? | ? | — | planned |
 | Fig. 5 | — | `notebooks/evaluation/lyapunov_exponents.ipynb`, `scripts/evaluate.py` with the metric `lyapunov_error` | `configs/evaluate.yaml`; runs ? | — | planned |
 | Table 1 | — | `notebooks/evaluation/hyperchen05_eval.ipynb` ? | `data=hyperchen05`; runs ? | — | planned |
 | Fig. 6 | — | `notebooks/evaluation/sweep.ipynb` ? | `method=dyslim` multirun; runs ? | — | planned |
 | Fig. 7 | — | `notebooks/evaluation/hyperparameter_selection.ipynb` ? | `method=neighborhood` multirun over `num_neighbors` and `weight`; runs ? | — | planned |
-| Fig. 8 | — | `notebooks/evaluation/metrics.ipynb` ? | ? | — | planned |
+| Fig. 8 | — | `notebooks/evaluation/metrics.ipynb` ?, `scripts/evaluate.py` with the `_baseline` details of the distribution metrics ? | ? | — | planned |
 | Table 2 | — | ? | `method.loader_partial.r_min_kwargs.multiplier`; runs ? | — | planned |
 | Table 3 | — | ? | `method.loader_partial.r_max_kwargs.target_neighborhood_rel_size`; runs ? | — | planned |
 | Table 4 | — | ? | `method=jacobian_matching` ?, which has no file under `configs/method/`; runs ? | — | planned |

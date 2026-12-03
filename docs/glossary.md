@@ -7,6 +7,7 @@ sources:
   - "Project document claude/roadmap-and-glossary-contracts-2026-11-30.md, third revision"
   - "plans/2026-12-01-contracts-round-2.md, item 0.3"
   - "plans/2026-12-02-runner.md, item 3.6"
+  - "plans/2026-12-03-evaluation.md, section 8"
 ---
 
 # Glossary
@@ -16,7 +17,10 @@ document or a figure label is the name in this table. *Symbol* is the symbol of 
 submission, *Code name* is the identifier under `src/neighborwatch/` on the branch
 `runner`, and *Avoid* lists the names that are not used for the quantity. Joon chose
 or confirmed every term on 2026-11-30 and 2026-12-01; the definitions are Claude's
-wording.
+wording. The rows from "valid prediction time" to "baseline value" were added by the
+branch `evaluation`: their terms follow the plan of that branch, their code names are
+under `src/neighborwatch/evaluation/`, and the symbol is a dash where the session did
+not find one in the submission. Joon has not confirmed these rows. [unconfirmed]
 
 | Term | Symbol | Code name | Definition | Avoid |
 |---|---|---|---|---|
@@ -47,3 +51,15 @@ wording.
 | neighbor rollout length | — | `neighbor_rollout_steps` of `Loss` and of `SegmentData` | The number of time steps over which the neighbors of a center are evolved and compared. It is at most the rollout length of the trajectory loss. A neighbor's segment has one point more. | "neighbor trajectory length", "neighbor horizon" |
 | unconditional regularization | — | `UnconditionalRegularization` in `losses/terms.py` | DySLIM's first term: the MMD between the observed states of a batch and the model's predictions from them. Its weight is $\lambda_1$. The name is the DySLIM paper's. | "invariant measure loss", "mmd 1" |
 | conditional regularization | — | `ConditionalRegularization` in `losses/terms.py` | DySLIM's second term: the MMD between the observed and the predicted states of a batch at the same time. Its weight is $\lambda_2$. The name is the DySLIM paper's. | "mmd 2" |
+| valid prediction time | — | `ValidPredictionTime` in `evaluation/pointwise.py`, the metric `valid_prediction_time`; `valid_prediction_time` in `metrics/pointwise.py` | For one test trajectory, the last time before the error of the forecast first exceeds a threshold, 0.3 by default, where the error is the Euclidean norm of the difference over the square root of the dimension. The metric reports the mean over trajectories in Lyapunov times. | "VPT", "prediction horizon" |
+| cosine similarity | — | `CosineSimilarity` in `evaluation/pointwise.py`, the metric `cosine_similarity` | The cosine similarity of the forecast and the clean test states over trajectories at each forecast time, as `metrics.cosine_similarity` computes it. The metric reports its mean over the forecast times. | "correlation" |
+| Jacobian error | — | `JacobianError` in `evaluation/pointwise.py`, the metric `jacobian_error` | At a clean test state, the Frobenius norm of the difference between the model's Jacobian and the true system's, over the Frobenius norm of the latter, in the training coordinates. The metric reports the mean of its base-10 logarithm. | "Jacobian loss", "Jacobian accuracy" |
+| vector-field error | — | `VectorFieldError` in `evaluation/pointwise.py`, the metric `vector_field_error` | At a clean test state, the Euclidean norm of the difference between the model's vector field and the true system's, over the Euclidean norm of the latter. The metric reports the mean of its base-10 logarithm. | "derivative error" |
+| flow-map Jacobian error | — | `FlowMapJacobianError` in `evaluation/pointwise.py`, the metric `flow_map_jacobian_error` | The Jacobian error of the flow over one sampling interval, between the model solved with its own solver and the true system, at clean test states drawn at random. | "one-step Jacobian error" |
+| Sinkhorn divergence | — | `SinkhornDivergence` in `evaluation/distribution.py`, the metric `sinkhorn` | The Sinkhorn divergence, through ott-jax, between the sample of the true long run and the sample of the model's long run. | "Wasserstein distance", "optimal transport distance" |
+| maximum mean discrepancy | — | `MaximumMeanDiscrepancy` in `evaluation/distribution.py`, the metric `mmd` | The MMD of `metrics.maximum_mean_discrepancy` between the two long-run samples, at fixed bandwidths. As a metric it is distinct from the MMD discrepancy, which is a term of a training loss. | "MMD loss" for the metric |
+| KL divergence | — | `KLDivergence` in `evaluation/distribution.py`, the metric `kl_divergence`; `gaussian_mixture_kl_divergence` in `metrics/measure_distances.py` | The Monte Carlo estimate of the KL divergence of the Gaussian mixture of the model's long-run sample from that of the true sample, with one isotropic component at each state ([`design/kl-divergence.md`](design/kl-divergence.md)). | "relative entropy" |
+| spectral Hellinger distance | — | `SpectralHellinger` in `evaluation/distribution.py`, the metric `spectral_hellinger` | The Hellinger distance between the smoothed, normalized power spectra of the true and the model's long runs, averaged over the state dimensions and over the test trajectories. | "power spectrum error" |
+| Lyapunov error | — | `LyapunovError` in `evaluation/lyapunov.py`, the metric `lyapunov_error` | The mean absolute difference between the model's Lyapunov spectrum and the spectrum stored in the test file, both sorted in decreasing order, with the model's spectrum computed at the span, the step and the tolerances that the file records. | "exponent error" |
+| long run | — | `LongRun` and `LongRunSettings` in `evaluation/reference.py`; `long_run` in `evaluation/rollouts.py` | A solve from the first clean state of each test trajectory, far past the test file, of the true system or of the model, together with a sample of its states from after a discarded first part. The distribution metrics compare the two samples. | "long rollout", "long-term trajectory" |
+| baseline value | — | the detail `<name>_baseline` of the Sinkhorn divergence, the MMD and the KL divergence; `baseline_samples` of `ReferenceLongRun` | The value of a distribution metric between two disjoint samples of the true long run, which is the value of a model that samples the true distribution. | "noise floor", "reference value" |

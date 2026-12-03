@@ -1,11 +1,12 @@
 ---
 type: decision
 status: amended
-updated: 2026-12-02
+updated: 2026-12-03
 id: ADR-0003
 sources:
   - "../plans/2026-12-01-contracts.md"
   - "../plans/2026-12-01-contracts-round-2.md"
+  - "../plans/2026-12-03-evaluation.md"
 ---
 
 # ADR-0003: A clean dataset with a content hash, and a view
@@ -27,7 +28,7 @@ sources:
 
 A training set is fixed by two layers.
 
-- **The dataset.** `TimeSeriesDataset` is the file as loaded: a frozen dataclass of the NumPy arrays `t` and `u` with the named fields `period`, `lyapunovs` and `content_hash`. The trajectories share the one time axis `t`, as they do in the file. The dataset holds read-only views of both arrays, so a write through it raises and cannot leave the content hash stale. The content hash is `hash_arrays(t, u)`, the SHA-256 of the two arrays with their shapes and dtypes. `to_hdf5` writes the file, and `from_hdf5` reads it and raises when the file stores no content hash or one that differs from the hash of its arrays.
+- **The dataset.** `TimeSeriesDataset` is the file as loaded: a frozen dataclass of the NumPy arrays `t` and `u` with the named fields `period`, `lyapunovs`, `lyapunov_settings` and `content_hash`. `lyapunov_settings` is a `LyapunovSettings` of the span, the step and the tolerances with which `lyapunovs` was computed, so that the spectrum of a model can be computed alike; the file stores them as four attributes, and a file without them does not load. The trajectories share the one time axis `t`, as they do in the file. The dataset holds read-only views of both arrays, so a write through it raises and cannot leave the content hash stale. The content hash is `hash_arrays(t, u)`, the SHA-256 of the two arrays with their shapes and dtypes. `to_hdf5` writes the file, and `from_hdf5` reads it and raises when the file stores no content hash or one that differs from the hash of its arrays.
 - **The view.** `DatasetView` is a frozen dataclass of the dataset, a `Standardization`, the number of trajectories used, the noise level and the noise seed. It owns every transform: `clean` and `noisy` are cached, read-only arrays of the first trajectories at the shared times `t`, where `clean` is the standardized states and `noisy` adds noise of standard deviation `noise_level` to each coordinate. `view.digest()` is a short hash of the content hash, the trajectory count, the noise level and seed, and the mean, the scale and the source of the standardization. Two runs train on the same data when their digests are equal.
 
 `Standardization` is the bijection `(x - mean) / scale` with NumPy leaves and a static `source`, the hash of the states its statistics were computed from. `Standardization.compute(u)` builds it. The training script computes it from the unstandardized states of the training view and gives the same one to the validation view; `view.is_statistics_source` is true for the first only, and the script raises when it is false for the training view.
@@ -66,3 +67,4 @@ The generation script runs the burn-in with the library's solve function, builds
 - 2026-12-01, `contracts`: accepted. Joon settled the two layers, the explicit noise seed, the clean statistics and the noisy validation in design round 3, and the separate noise of each split in his review of unit 3.
 - 2026-12-01, `contracts`, round 2: amended after Joon's review of round 1. The dataset became the file as loaded, `DatasetView` took over the transforms with `Standardization`, a file without a content hash raises, and the generation script fixes its batch size and estimates one period (plan of round 2, decisions 10.11 to 10.17).
 - 2026-12-02, `contracts`, round 3: amended after Joon's review of round 2. The times became one shared axis, the dataset holds read-only views of its arrays, and `generate_ode_dataset` became the one function that turns solved trajectories into a dataset (Joon's decisions of 2026-12-02 in the session; change document, *Design*).
+- 2026-12-03, `evaluation`: amended. The data file records the span, the step and the tolerances with which its Lyapunov spectrum was computed, as the attributes `lyapunov_t_max`, `lyapunov_dt`, `lyapunov_rtol` and `lyapunov_atol`, and `TimeSeriesDataset` holds them as `lyapunov_settings`. A file without them does not load (plan of `evaluation`, decision 10.4).

@@ -17,7 +17,7 @@ measure. The Neighborhood method of the paper *Watch Your Neighbors* adds to the
 trajectory loss a loss on how phase-space neighborhoods deform, which carries Jacobian
 information without observing the Jacobian. The systems, metrics and baselines exist to
 generate the data and to evaluate that claim. This page is the module map as of the
-branch `runner`; it changes in the same commit as any module move, rename, addition
+branch `evaluation`; it changes in the same commit as any module move, rename, addition
 or removal.
 
 ## Layout
@@ -32,6 +32,8 @@ neighbor table ([`decisions/0004-neighbor-table.md`](decisions/0004-neighbor-tab
 and the loss ([`decisions/0005-loss-of-terms.md`](decisions/0005-loss-of-terms.md)).
 The branch `runner` added the trainer, the run directory and the experiment layer
 ([`decisions/0006-trainer-run-experiment.md`](decisions/0006-trainer-run-experiment.md)).
+The branch `evaluation` added the evaluation of a run
+([`decisions/0007-evaluation.md`](decisions/0007-evaluation.md)).
 
 The directories that hold modules are `continuous/`, `analysis/`, `metrics/`,
 `transforms/`, `data/`, `models/`, `neighborhood/`, `losses/`, `training/`,
@@ -47,7 +49,7 @@ src/neighborwatch/
 │                     estimates and calculate_lyapunov) · characteristic_time
 ├── metrics/          pointwise (MSE, RMSE, cosine, valid prediction time) ·
 │                     statistical (spectral Hellinger) · measure_distances (MMD,
-│                     Sinkhorn through ott-jax) · error
+│                     Sinkhorn through ott-jax, Gaussian-mixture KL divergence) · error
 ├── transforms/       AbstractBijection, Standardization, TransformedODE
 ├── linalg.py         modified Gram-Schmidt
 ├── data/             dataset (TimeSeriesDataset, to_hdf5, from_hdf5,
@@ -68,11 +70,16 @@ src/neighborwatch/
 │                     displacement) · evolution (evolve_neighborhood)
 ├── training/         trainer (Trainer, TrainerState) · schedules (Constant) ·
 │                     loggers · checkpoint (OrbaxCheckpointer) · evaluation
-│                     (Evaluator)
+│                     (Evaluator) · cost (peak_memory_bytes)
 ├── evaluation/       metric (AbstractMetric, evaluate_model) · reference
-│                     (EvaluationReference) · rollouts (Rollouts, forecast) · pointwise
-│                     (valid prediction time, cosine similarity, Jacobian, vector-field
-│                     and flow-map Jacobian errors)
+│                     (EvaluationReference, LongRunSettings, LongRun) · rollouts
+│                     (Rollouts, forecast, long_run) · pointwise (valid prediction
+│                     time, cosine similarity, Jacobian, vector-field and flow-map
+│                     Jacobian errors) · distribution (Sinkhorn divergence, MMD, KL
+│                     divergence, spectral Hellinger distance) · lyapunov
+│                     (LyapunovError) · evaluate (EvaluationSettings, evaluate_run,
+│                     write_evaluation, read_evaluation) · collect (collect_runs,
+│                     summarize_seeds)
 ├── experiment/       run (Run) · experiment (Experiment, load_run, load_model) ·
 │                     provenance (run_metadata, git_state) · instantiate
 │                     (instantiate) · logging (build_logger) · seeds (RunKeys)
@@ -85,18 +92,22 @@ src/neighborwatch/
 scripts/
 ├── data_generation/generate_ode_data.py   Hydra; configs/system/
 ├── train.py                               Hydra; the tree configs/ at the root
-├── evaluate.py                            Hydra; configs/evaluate.yaml, one run
-├── collect.py                             collects runs into tables
+├── evaluate.py                            argparse; configs/evaluate.yaml; writes
+│                                          evaluation.nc in each run directory
+├── collect.py                             argparse; writes runs.csv and seeds.csv
 ├── checks/                                the check scripts of `prek.toml`
 └── docs/generate_references.py            writes docs/references.md
 
-configs/     train.yaml and the groups data/ model/ method/ training/ launcher/
+configs/     train.yaml and the groups data/ model/ method/ training/ launcher/;
+             evaluate.yaml, the settings of an evaluation
 
 tests/       one file per contract (test_vector_field, test_models,
              test_dataset_identity, test_neighbor_selection, test_neighbor_cache,
              test_neighbor_draws, test_losses, test_loaders, test_training,
-             test_experiment), test_lyapunov and test_data_generation (slow), test_check_changes, test_imports,
-             test_metrics_statistical, oracles.py, helpers.py, conftest.py
+             test_experiment, test_evaluation_metrics, test_evaluate, test_collect),
+             test_lyapunov and test_data_generation (slow), test_check_changes,
+             test_imports, test_metrics_statistical, test_metrics_distances, oracles.py,
+             helpers.py, conftest.py
 notebooks/   analysis/ · datasets/ · evaluation/ · visualization/ · prototyping/
 ```
 
@@ -131,9 +142,33 @@ Every `eval_every` steps the `Evaluator` computes the validation metrics on the 
 `validation_batches`, and the checkpointer keeps the latest state and the one with the
 lowest `val/trajectory_loss`. The run directory,
 `results/<dataset>/noise=<level>/<method>/<tag>/seed=<k>`, holds `config.yaml`,
-`metadata.json` and `checkpoints/`; `load_run` and `load_model` reopen it. The
-evaluation lives in the notebooks under `notebooks/evaluation/` until the branch
-`evaluation`.
+`metadata.json` and `checkpoints/`; `load_run` and `load_model` reopen it. Each call of
+`Experiment.train` appends its cost to the list `costs` of the metadata: its wall time,
+the time to build the neighbor tables and the peak device memory.
+
+## Data flow of one evaluation
+
+`scripts/evaluate.py RUN_DIR` reads `configs/evaluate.yaml` into an
+`EvaluationSettings` and calls `evaluate_run`. `evaluate_run` opens the run, rebuilds
+the training view from the run's configuration and raises when its digest differs from
+the one in the metadata. `with_dataset` gives the view of the test file in the
+standardization of the training set, and `load_model` loads the model at the best step.
+`EvaluationReference.build` takes the clean standardized test states and wraps the true
+system in the same standardization, so every metric is computed in the training
+coordinates. When a chosen metric needs the long run, `with_long_run` solves the true
+system from the first clean state of each test trajectory and draws two disjoint
+samples of its states.
+
+`evaluate_model` skips each metric whose `required_model_type` the model is not an
+instance of. It solves the forecast and the model's long run once each, when a
+remaining metric needs them, and hands the same `Rollouts` to every metric. Each metric
+returns a dataset with its scalar and its details. The merged dataset also holds the
+time of each metric and of each rollout, and `write_evaluation` stores it as
+`<run_dir>/evaluation.nc`. `scripts/collect.py RESULTS_DIR` reads every such file with
+the run's configuration and metadata: `collect_runs` gives one row per run, and
+`summarize_seeds` gives the mean, the standard deviation and the count over the seeds
+of each configuration. The notebooks under `notebooks/evaluation/` are the records of
+the submission's evaluation.
 
 ## Known issues in the structure
 
