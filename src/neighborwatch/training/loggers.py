@@ -64,6 +64,8 @@ class ListLogger(Logger):
     """A logger that keeps every ``(step, metrics)`` it receives in `records`, for
     tests and notebooks."""
 
+    records: list[tuple[int, dict[str, float]]]
+
     def __init__(self) -> None:
         self.records: list[tuple[int, dict[str, float]]] = []
 
@@ -80,6 +82,9 @@ class PrintLogger(Logger):
     - `every`: Print every this many steps.
     - `keys`: The metrics to print, in order; all of them when ``None``.
     """
+
+    every: int
+    keys: tuple[str, ...] | None
 
     def __init__(self, every: int = 1, keys: tuple[str, ...] | None = None) -> None:
         self.every, self.keys = every, keys

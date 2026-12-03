@@ -49,7 +49,7 @@ class AbstractTerm(eqx.Module):
         return False
 
     @property
-    def model_requirement(self) -> type[AbstractDynamicsModel]:
+    def required_model_type(self) -> type[AbstractDynamicsModel]:
         """The model class that the term accepts; any model by default."""
         return AbstractDynamicsModel
 
@@ -231,7 +231,7 @@ class JacobianMatchingTerm(AbstractTerm):
         return True
 
     @property
-    def model_requirement(self) -> type[AbstractDynamicsModel]:
+    def required_model_type(self) -> type[AbstractDynamicsModel]:
         """A model that gives its Jacobian."""
         return AbstractJacobianModel
 

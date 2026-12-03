@@ -101,7 +101,7 @@ class Loss(eqx.Module):
 
         `ValueError` naming every term whose needs are not met: neighbors that the
         data do not hold, or a neighbor rollout longer than they hold; a model
-        that is not the term's `model_requirement`; or, for a term that needs
+        that is not the term's required_model_type`; or, for a term that needs
         neighbors, a model that is not the class that the evolution method needs.
         """
         problems = [
@@ -122,10 +122,10 @@ class Loss(eqx.Module):
         """The needs of the term `name` that `model` and `data` do not meet, each as a
         sentence that names the term."""
         problems = []
-        if not isinstance(model, term.model_requirement):
+        if not isinstance(model, term.required_model_type):
             problems.append(
                 f"term {name!r} needs a model of class "
-                f"{term.model_requirement.__name__}, got {type(model).__name__}"
+                f"{term.required_model_type.__name__}, got {type(model).__name__}"
             )
         if not term.needs_neighbors:
             return problems
