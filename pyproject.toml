@@ -28,6 +28,7 @@ dependencies = [
     "optax>=0.2.5",
     "orbax-checkpoint>=0.12.4",
     "ott-jax>=0.5.1",
+    "pandas>=3.0.1",
     "scikit-learn>=1.7.2",
     "scipy>=1.16.1",
     "tqdm>=4.67.1",

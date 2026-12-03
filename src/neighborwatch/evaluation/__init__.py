@@ -1,6 +1,10 @@
 """The evaluation of a model: the metric contract, the reference, the shared rollouts,
 the metrics, and the evaluation of a run directory."""
 
+from .collect import (
+    collect_runs as collect_runs,
+    summarize_seeds as summarize_seeds,
+)
 from .distribution import (
     KLDivergence as KLDivergence,
     MaximumMeanDiscrepancy as MaximumMeanDiscrepancy,
